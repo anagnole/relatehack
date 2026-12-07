@@ -24,8 +24,8 @@ SENSES = """
 MATCH (me:Character {id: $id})-[:AT]->(here:Place)
 RETURN here {.id, .name, .looks} AS place,
   [p = (here)-[:IN*]->(up:Place) | up {.id, .name, .looks, depth: length(p)}] AS within,
-  [(c:Character)-[:AT]->(here) WHERE c <> me | c {.id, .name, .looks, holds: [(c)-[:HAS]->(i:Item) | i {.id, .name, .looks}]}] AS people,
-  [(i:Item)-[:AT]->(here) | i {.id, .name, .looks}] AS items,
+  [(c:Character)-[:AT]->(here) WHERE c <> me | c {.id, .name, .looks, .coins, holds: [(c)-[:HAS]->(i:Item) | i {.id, .name, .looks}]}] AS people,
+  [(i:Item)-[:AT]->(here) | i {.id, .name, .looks, .coins}] AS items,
   [(here)-[r:LEADS_TO]-(x:Place) | {id: x.id, name: x.name, minutes: r.minutes}] AS exits,
   me {.*, holds: [(me)-[:HAS]->(i:Item) | i {.id, .name}]} AS you
 """
@@ -92,6 +92,8 @@ world: edits for what your own body does right now, applied in order; the engine
   {"link": {"from": "$id", "type": "HAS", "to": "item id"}}: pick up or take an item; {"link": {"from": "other id", "type": "HAS", "to": "item id"}} hands it over; {"link": {"from": "item id", "type": "AT", "to": "place id"}} puts it down
   {"create": {"label": "Item", "id": "new_slug", "name": "...", "description": "...", "looks": "material, colour, size, condition"}} and then a HAS or AT link for it: something new comes into being (a mug of ale poured, a note written)
   {"update": {"id": "item id or $id", "set": {"looks": "...", "burning": false}}}: a visible change; keep looks and properties true to what happened
+  When coins go from one purse to another, change both sides: {"update": {"id": "$id", "set": {"coins": new total}}} and the same for the other person (people's coins are listed for this bookkeeping only; you cannot see into their purse, so never mention the amount).
+  Coins lying out as an Item (put on a table, offered) have already left the giver's purse: to take them, {"delete": "item id"} and add its coins to yours, and leave the giver's coins alone.
   Food or drink you serve goes on the table or counter ({"link": {"from": "item id", "type": "AT", "to": "place id"}}), never into someone's hands as HAS unless they will carry it away; serve a portion as a new small Item rather than the whole dish. {"delete": "item id"} when something is eaten, drunk up or used up.
   Whatever your "does" says you pick up, put down, hand over, pour, break or move must be in these edits, or it did not happen. Gestures, faces and words need no edit.
 Bodies, clothes and things look exactly as their looks say: never invent a scar, a missing finger or an object that is not there.
@@ -126,6 +128,7 @@ edits: world edits, applied in order; the engine refuses what breaks its rules:
   {"link": {"from": "person id", "type": "AT", "to": "place id"}}: walk somewhere, only along routes; several hops are fine if there is time
   {"link": {"from": "person id", "type": "HAS", "to": "item id"}}: pick up or take an item
   {"update": {"id": "item or person id", "set": {...}}}: work done or a visible change (a gear finished, a door mended)
+  When coins or goods change hands, change both sides: the payer's coins go down and the receiver's go up by the same amount (coins lying out as an Item already left the giver: delete the item and add to the taker only).
   Only the people listed; leave everyone else alone. Someone whose routine keeps them where they are needs no edit.
 minds: for a person whose tasks changed, their id to a list of edits on their own mind:
   {"update": {"id": "task id", "set": {"done": true}}}, {"create": {"label": "Goal", "text": "...", "when": "..."}}, {"delete": "task id"}
@@ -155,7 +158,7 @@ Reply with one JSON object only:
 {"exchange": [{"who": "id", "says": "words aloud, or empty", "does": "a short visible action, or empty", "about": ["ids of the people, places, items or events this line speaks of"]}],
  "world": [], "minds": {"id": []}, "summary": "one sentence: what happened, as a witness would tell it"}
 
-world: edits for what they physically do, applied in order: {"link": {"from": "id", "type": "HAS", "to": "item id"}} hands an item over or picks it up, {"link": {"from": "item id", "type": "AT", "to": "place id"}} puts it down, {"link": {"from": "id", "type": "AT", "to": "place id"}} walks off, {"create": {"label": "Item", "id": "new_slug", "name": "...", "description": "...", "looks": "..."}} plus a HAS or AT link makes something new, {"update": {"id": "id", "set": {"looks": "...", ...}}} is a visible change. Any object a "does" picks up, puts down, hands over, pours or breaks must be in these edits, or it did not happen. Served food or drink goes AT the place (a portion as a new small Item), not HAS; {"delete": "item id"} when it is eaten or drunk up. Bodies, clothes and things look exactly as their looks say.
+world: edits for what they physically do, applied in order: {"link": {"from": "id", "type": "HAS", "to": "item id"}} hands an item over or picks it up, {"link": {"from": "item id", "type": "AT", "to": "place id"}} puts it down, {"link": {"from": "id", "type": "AT", "to": "place id"}} walks off, {"create": {"label": "Item", "id": "new_slug", "name": "...", "description": "...", "looks": "..."}} plus a HAS or AT link makes something new, {"update": {"id": "id", "set": {"looks": "...", ...}}} is a visible change. Any object a "does" picks up, puts down, hands over, pours or breaks must be in these edits, or it did not happen. When coins change hands, update both people's coins by the same amount; coins already lying out as an Item left the giver's purse, so taking them is deleting the item and adding to the taker only. Served food or drink goes AT the place (a portion as a new small Item), not HAS; {"delete": "item id"} when it is eaten or drunk up. Bodies, clothes and things look exactly as their looks say.
 minds: for each of the two, their id to edits on their own mind:
 """ + MIND_EDITS_HELP.replace("$id", "their id") + """
 The engine itself records what each one heard the other say."""
