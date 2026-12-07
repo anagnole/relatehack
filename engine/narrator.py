@@ -1,0 +1,341 @@
+import json
+import re
+import sys
+import threading
+import time
+from string import Template
+
+from engine import llm, store
+from engine.generate import clock
+
+HISTORY_TURNS = 5
+MAX_STEPS = 8
+FIX_STEPS = 3
+
+SURROUNDINGS = """
+MATCH (w:World), (me:Player)-[:AT]->(here:Place)
+RETURN w.minute AS minute, w.setting AS setting, w.art_style AS art_style,
+  me {.*, carries: [(me)-[:HAS]->(i:Item) | i {.*}]} AS player,
+  here {.*} AS place,
+  [p = (here)-[:IN*]->(up:Place) | up {.*, depth: length(p)}] AS within,
+  [(c:Character)-[:AT]->(here) WHERE c <> me | c {.*, carries: [(c)-[:HAS]->(i:Item) | i {.*}]}] AS people,
+  [(i:Item)-[:AT]->(here) | i {.*}] AS items,
+  [(here)-[r:LEADS_TO]-(x:Place) | {id: x.id, name: x.name, minutes: r.minutes}] AS exits
+"""
+ADVANCE_CLOCK = "MATCH (w:World) SET w.minute = w.minute + $minutes RETURN w.minute AS minute"
+
+RESOLVE_SYSTEM = """You are the narrator of a narrative game. The player types anything they want to do; you decide what really happens and give the edits that make the world graph match it. You do not write the story text in this step.
+
+Setting: $setting
+
+$schema
+
+How to resolve the action:
+- Everything about the player's surroundings is given below. If you need more (someone elsewhere, a route, who owns what), look it up: reply with only {"query": "one read-only Cypher statement"} and the next message gives you the rows. Ask one query per reply, only when you need it. Never guess an id.
+- Decide what is possible in this setting, for this character, here and now. Nobody flies, opens a locked box without a key or a tool, or reaches a place with no route. If the action is impossible or makes no sense, set possible to false, give no edits, and say why in outcome.
+- Otherwise give edits that make the graph match what happened, applied in order. Each edit is one object:
+  {"create": {"label": "Item", "id": "torch", "name": "Torch", "description": "...", "looks": "...", "kind": "light"}}: a new Place, Character, Item or Group; any other flat properties; looks is needed on a Place, Character or Item. Give it a place with a link right after.
+  {"update": {"id": "olaf", "set": {"wounded": true, "looks": "..."}, "remove": ["hiding"]}}: change properties.
+  {"link": {"from": "olaf", "type": "OWES", "to": "player", "set": {"amount": 30}}}: add a relationship, or change its properties if it exists.
+  {"unlink": {"from": "olaf", "type": "OWES", "to": "player"}}: remove a relationship.
+  {"delete": "bread"}: remove an Item or Group (eaten, burned). Anything else stays and gets updated instead.
+- AT and HAS hold one place each: link AT to move a character or put an item somewhere (it replaces the old AT, and the HAS of a carried item); link HAS from a character to pick an item up or hand it over (it replaces the old holder or place). A character moves only along LEADS_TO routes, several hops are fine; the engine refuses a move with no route.
+- Use only ids you were given or found. Keep looks current when something visible changes (someone is wounded, a door is smashed, the player puts on a cloak).
+- Other characters decide for themselves and react after you. Do not decide what they say, think or feel. Change them only when the player's action forces it on them physically (pushed, robbed, handed something).
+- minutes: how long the action takes, your estimate, travel included; a route's minutes are walking time, a guide.
+- event: when the action is notable, people would remember it or talk about it (talking to someone, a theft, a fight, a gift, a deal, a threat, a loud noise). Looking around, walking, waiting and thinking are not: then event is null. Never create Event nodes yourself; the engine records the event with who saw and heard it.
+
+When you know enough, reply with the answer, one JSON object only, no prose:
+{"possible": true, "outcome": "what really happened, plain facts, one to three sentences", "edits": [], "minutes": 5,
+ "event": {"name": "short title", "description": "what happened, as a witness would tell it", "loud": false, "others_did": ["ids of other characters who took part"], "about": ["ids of items, places or groups it concerned"]}}"""
+
+RESOLVE_USER = """Now: $time.
+
+The last turns:
+$history
+
+The player and their surroundings:
+$surroundings
+
+The player types: "$prompt\""""
+
+FIX = """The engine refused these edits, which changed nothing; the others were applied:
+$refused
+
+Reply with one JSON object holding corrected edits for the refused ones only, or an empty list to drop them:
+{"edits": []}"""
+
+NARRATE_SYSTEM = "You write the narration of a narrative game. Reply with one JSON object only."
+
+NARRATE_USER = """Setting: $setting
+Now: $time.
+The player typed: "$prompt"
+What really happened: $outcome$refused
+Reactions of the people who noticed: $reactions
+Where the player is now:
+$surroundings
+
+Write:
+- narration: 2 to 5 sentences, second person, present tense: what the player does and what they now see. Each reaction is its own line of dialogue, Name: "words", with what they do. Nobody else speaks; others may only glance or gesture. Add nothing beyond what really happened. If the action failed, say so plainly.
+- frame: one line for an illustrator, what is happening in the picture right now, seen from outside: who is doing what. Call the player $player. Only visible things; no time of day, no style.
+
+{"narration": "...", "frame": "..."}"""
+
+_meanwhile = {}
+
+
+def fill(template, **values):
+    return Template(template).substitute(values)
+
+
+def daypart(minute):
+    hour = minute % 1440 // 60
+    return next(name for end, name in ((5, "night"), (7, "dawn"), (12, "morning"), (14, "midday"), (17, "afternoon"), (19, "dusk"), (22, "evening"), (24, "night")) if hour < end)
+
+
+def now(minute):
+    return f"{clock(minute)}, {daypart(minute)}"
+
+
+def slug(text):
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")[:40] or "event"
+
+
+def surroundings(game_id):
+    return store.plain(store.store(game_id).execute(SURROUNDINGS).data()[0])
+
+
+def turns_file(game_id):
+    return store.SAVES / game_id / "turns.jsonl"
+
+
+def history(game_id):
+    path = turns_file(game_id)
+    lines = path.read_text().splitlines()[-HISTORY_TURNS:] if path.exists() else []
+    turns = [json.loads(line) for line in lines]
+    return "\n".join(f"> {t['prompt']}\n{t['narration']}" for t in turns) or "none, this is the first turn"
+
+
+def ask_json(system, user, trace, label):
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    for attempt in (1, 2):
+        start = time.time()
+        message, usage = llm.chat(messages, json_mode=True)
+        trace.append({"step": label, "seconds": round(time.time() - start, 1), "tokens": usage.get("completion_tokens")})
+        try:
+            return llm.parse_json(message.get("content"))
+        except ValueError as e:
+            if attempt == 2:
+                raise llm.LLMError(f"{label}: {e}") from None
+            messages += [
+                {"role": "assistant", "content": message.get("content") or ""},
+                {"role": "user", "content": f"That reply failed: {e}. Send the whole JSON object again."},
+            ]
+
+
+def answer(game_id, messages, trace, label, steps):
+    for step in range(1, steps + 1):
+        if step == steps:
+            messages.append({"role": "user", "content": "No more queries: reply now with the answer JSON object."})
+        start = time.time()
+        message, usage = llm.chat(messages, json_mode=True)
+        trace.append({"step": f"{label} {step}", "seconds": round(time.time() - start, 1), "tokens": usage.get("completion_tokens")})
+        text = message.get("content") or ""
+        messages.append({"role": "assistant", "content": text})
+        try:
+            reply = llm.parse_json(text)
+        except ValueError as e:
+            messages.append({"role": "user", "content": f"That reply failed: {e}. Reply with one JSON object only."})
+            continue
+        cypher = reply.get("query")
+        if cypher is None:
+            return reply
+        result = store.query(game_id, "world", cypher) if isinstance(cypher, str) else {"error": "query must be one Cypher string"}
+        trace.append({"step": "query", "cypher": cypher, "result": result})
+        messages.append({"role": "user", "content": f"Result: {json.dumps(result)}"})
+    raise llm.LLMError(f"{label}: no answer after {steps} steps")
+
+
+def apply(game_id, edits, changed, trace, label):
+    result = store.apply_edits(game_id, edits or [], changed)
+    trace.append({"step": label, "applied": result["applied"], "refused": result["refused"], "moves": result["moves"]})
+    return result
+
+
+def resolve(game_id, prompt, before, changed, trace):
+    system = fill(RESOLVE_SYSTEM, setting=before["setting"], schema=store.schema_text(game_id))
+    user = fill(
+        RESOLVE_USER, time=now(before["minute"]), history=history(game_id),
+        surroundings=json.dumps(before, indent=1), prompt=prompt,
+    )
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    plan = answer(game_id, messages, trace, "resolve", MAX_STEPS)
+    if not plan.get("possible", True):
+        return plan, []
+    refused = apply(game_id, plan.get("edits"), changed, trace, "edits")["refused"]
+    if refused:
+        lines = "\n".join(f"{json.dumps(r['edit'])}\n  refused: {r['reason']}" for r in refused)
+        messages.append({"role": "user", "content": fill(FIX, refused=lines)})
+        fix = answer(game_id, messages, trace, "fix", FIX_STEPS)
+        refused = apply(game_id, fix.get("edits"), changed, trace, "fixed edits")["refused"]
+    return plan, [r["reason"] for r in refused]
+
+
+def record_event(game_id, plan, place, minute, changed, trace):
+    event = plan.get("event")
+    if not plan.get("possible", True) or not isinstance(event, dict) or not event.get("name"):
+        return None, {}
+    loud = bool(event.get("loud"))
+    seen = store.notices(game_id, place, loud)
+    did = [c for c in event.get("others_did") or [] if isinstance(c, str) and c != "player"]
+    noticed = {c: "did" for c in did}
+    noticed.update({c: "saw" for c in seen["saw"] if c not in noticed})
+    noticed.update({c: "heard" for c in seen["heard"] if c not in noticed})
+    event_id = f"{slug(str(event['name']))}_{minute}"
+    record = {"label": "Event", "id": event_id, "name": str(event["name"]), "description": str(event.get("description") or event["name"]), "at": minute}
+    edits = [
+        {"create": record},
+        {"link": {"from": event_id, "type": "AT", "to": place}},
+        {"link": {"from": "player", "type": "INVOLVED_IN", "to": event_id, "set": {"role": "did"}}},
+        *({"link": {"from": c, "type": "INVOLVED_IN", "to": event_id, "set": {"role": role}}} for c, role in noticed.items()),
+        *({"link": {"from": event_id, "type": "ABOUT", "to": x}} for x in event.get("about") or [] if isinstance(x, str)),
+    ]
+    apply(game_id, edits, changed, trace, "event")
+    if event_id not in changed["nodes"]:
+        return None, {}
+    linked = {e["source"] for e in changed["edges"] if e["type"] == "INVOLVED_IN" and e["target"] == event_id}
+    noticed = {c: role for c, role in noticed.items() if c in linked}
+    return {k: v for k, v in record.items() if k != "label"} | {"place": place, "loud": loud}, noticed
+
+
+def npc_reactions(game_id, noticed, event, changed=None, trace=None):
+    from engine import npcs
+
+    return npcs.react(game_id, noticed, event, changed, trace)
+
+
+def meanwhile(game_id, minutes, reacted):
+    from engine import npcs
+
+    return npcs.meanwhile(game_id, minutes, reacted)
+
+
+def image_prompt(scene, frame):
+    def looks(x):
+        return (x.get("looks") or x.get("description") or x["name"]).strip().rstrip(".")
+
+    def person(c):
+        held = "; ".join(looks(i) for i in c["carries"])
+        return f"{c['name']}: {looks(c)}" + (f", carrying {held}" if held else "")
+
+    places = [scene["place"], *sorted(scene["within"], key=lambda p: p["depth"])]
+    parts = [
+        scene.get("art_style"),
+        daypart(scene["minute"]),
+        "Place: " + "; inside ".join(f"{p['name']}: {looks(p)}" for p in places),
+        "People: " + " | ".join(person(c) for c in [scene["player"], *scene["people"]]),
+        "Items: " + "; ".join(f"{i['name']}: {looks(i)}" for i in scene["items"]) if scene["items"] else None,
+        f"Happening: {frame}",
+    ]
+    return ". ".join(p.rstrip(".") for p in parts if p) + "."
+
+
+def wait(game_id):
+    pending = _meanwhile.pop(game_id, None)
+    if pending:
+        pending.join()
+
+
+def play_turn(game_id, prompt, trace=None):
+    trace = [] if trace is None else trace
+    wait(game_id)
+    store.open_game(game_id)
+    changed = {"nodes": [], "edges": [], "removed": {"nodes": [], "edges": []}}
+    before = surroundings(game_id)
+
+    plan, refused = resolve(game_id, prompt, before, changed, trace)
+    minutes = max(0, int(plan.get("minutes") or 0))
+    minute = store.store(game_id).execute(ADVANCE_CLOCK, {"minutes": minutes}).data()[0]["minute"]
+    place = surroundings(game_id)["place"]["id"]
+    event, noticed = record_event(game_id, plan, place, minute, changed, trace)
+    trace.append({"step": "noticed", "event": event, "noticed": noticed})
+
+    reactions = npc_reactions(game_id, noticed, event, changed, trace)
+    after = surroundings(game_id)
+    told = ask_json(
+        NARRATE_SYSTEM,
+        fill(
+            NARRATE_USER, setting=after["setting"], time=now(minute), prompt=prompt,
+            outcome=plan.get("outcome") or "nothing happened",
+            refused="".join(f"\nThe engine refused: {r}." for r in refused),
+            reactions=json.dumps(reactions) if reactions else "none",
+            surroundings=json.dumps(after, indent=1), player=after["player"]["name"],
+        ),
+        trace, "narrate",
+    )
+    narration = str(told.get("narration") or "").strip()
+    picture = image_prompt(after, str(told.get("frame") or prompt).strip())
+    with turns_file(game_id).open("a") as f:
+        line = {"prompt": prompt, "narration": narration, "image_prompt": picture, "minutes": minutes, "minute": minute, "time": now(minute)}
+        f.write(json.dumps(line) + "\n")
+
+    store.close_game(game_id)
+    worker = threading.Thread(target=meanwhile, args=(game_id, minutes, list(noticed)))
+    worker.start()
+    _meanwhile[game_id] = worker
+    return {"narration": narration, "image_prompt": picture, "minutes_passed": minutes, "changed": unique(changed)}
+
+
+def unique(changed):
+    def dedupe(items):
+        return [x for i, x in enumerate(items) if x not in items[:i]]
+
+    return {
+        "nodes": dedupe(changed["nodes"]),
+        "edges": dedupe(changed["edges"]),
+        "removed": {"nodes": dedupe(changed["removed"]["nodes"]), "edges": dedupe(changed["removed"]["edges"])},
+    }
+
+
+def show_trace(trace):
+    for t in trace:
+        if "applied" in t:
+            for edit in t["applied"]:
+                print(f"  {t['step']}: {json.dumps(edit)}")
+            for r in t["refused"]:
+                print(f"  {t['step']} REFUSED: {json.dumps(r['edit'])}\n    because {r['reason']}")
+            for m in t["moves"]:
+                print(f"  move: {json.dumps(m)}")
+        elif t["step"] == "query":
+            print(f"  query: {t['cypher']}")
+            print(f"    -> {json.dumps(t['result'])[:300]}")
+        elif t["step"] == "noticed":
+            print(f"  noticed: {json.dumps(t['noticed'])}")
+        elif "seconds" in t:
+            print(f"  {t['step']}: {t['seconds']} s, {t['tokens']} tokens")
+        else:
+            print(f"  {t['step']}: {json.dumps({k: v for k, v in t.items() if k != 'step'})[:300]}")
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit('usage: python -m engine.narrator <game_id> ["prompt" ...]   (no prompts: type them, empty line ends)')
+    game_id, prompts = sys.argv[1], sys.argv[2:]
+    try:
+        for prompt in prompts or iter(lambda: input("\n> "), ""):
+            if prompts:
+                print(f"\n> {prompt}")
+            trace = []
+            result = play_turn(game_id, prompt, trace)
+            show_trace(trace)
+            print(f"\n{result['narration']}\n")
+            print(f"  minutes_passed: {result['minutes_passed']}")
+            print(f"  image_prompt: {result['image_prompt']}")
+            print(f"  changed: {json.dumps(result['changed'])}")
+    finally:
+        wait(game_id)
+        store.close_game(game_id)
+
+
+if __name__ == "__main__":
+    main()
