@@ -16,14 +16,17 @@ PLACES = """Setting: $setting
 
 Make the map: about $places places. $levels
 - "in" is the id of the place it is inside, or null for the top place.
-- Routes are how people walk around. They connect the places people can stand in: every place with nothing inside it, plus any street or yard you want on the walk. Every such place must be reachable from every other over routes. A building with rooms is entered through its rooms, so the route goes to its entrance room.
+- "enclosed": true for a place with walls that you go into through a door, gate or hatch (a building, ship, cave, walled yard), false for open ground (a district, street, square, field, the village itself). Give it on every place with places inside it except the top place, and on every place standing in open ground (a hut with no rooms: true; a street: false). Rooms inside a building need none.
+- Routes are how people walk around. They connect the places people can stand in: every place with nothing inside it, plus any street or yard you want on the walk. Every such place must be reachable from every other over routes. A building with rooms is entered through its rooms, so the route goes to its entrance room, never to the building itself.
+- A route goes through one outer wall at most: rooms of the same building connect to each other, a building's entrance room connects to the street or ground just outside it, and two buildings connect only over the ground between them, never room to room. A building with no rooms counts as its own wall.
+- "door" (optional) on a route says what closes it: "heavy oak door", "iron gate", "trapdoor". "locked": true when it is kept locked right now (a strongroom, a cellar, the house of someone who is out); then "key" is a new id for the key item (made in the next step), or null when nobody has a key. Lock only a few doors.
 - minutes is the walking time: 1 between rooms, a few minutes across a street, longer to the outskirts.
 - Kinds are free words: village, district, street, square, building, room, yard, wilds, dock, ...
 - Give the world a name, a slug (the name in lowercase Latin letters with underscores, for the save folder), a short description, the hour the story starts (0 to 23) and an art_style: one line that fixes the look of every picture in this game, chosen to fit the setting: medium, palette and brushwork only ("painterly oil, muted slate, peat and moss palette, heavy brushwork"), never light or time of day, because the clock moves and the picture adds those.
 
 {"world": {"name": "...", "slug": "...", "description": "...", "hour": 18, "art_style": "..."},
- "places": [{"id": "...", "name": "...", "kind": "...", "description": "one or two sentences", "looks": "...", "in": "parent id or null"}],
- "routes": [{"from": "place id", "to": "place id", "minutes": 2}]}"""
+ "places": [{"id": "...", "name": "...", "kind": "...", "description": "one or two sentences", "looks": "...", "in": "parent id or null", "enclosed": true}],
+ "routes": [{"from": "place id", "to": "place id", "minutes": 2, "door": "optional", "locked": false, "key": "key id or null"}]}"""
 
 PEOPLE = """Setting: $setting
 World: $world
@@ -33,10 +36,13 @@ $places
 
 Places people can stand in: $standing
 
+Keys the map's locked doors need:
+$keys
+
 Add the people, groups and items.
 - Exactly $npcs characters, the people the player will meet. Do not add the player. Each has a name, a description (who they are, what they look like, one memorable detail) and "at", where they are right now: one of the places people can stand in.
 - $groups groups: families, guilds, gangs, crews, councils. "members" are character ids.
-- About $items items: tools, weapons, food, vehicles, valuables, keys, letters. Each is either "at" a place or "held_by" a character, the other one null. Make a few of them matter: something stolen, hidden, promised or wanted by two people.
+- About $items items: tools, weapons, food, vehicles, valuables, keys, letters. Each is either "at" a place or "held_by" a character, the other one null. Make a few of them matter: something stolen, hidden, promised or wanted by two people. Every key listed above is one of the items, with exactly that id and kind key, held by whoever would carry it (the owner, a keeper) or hidden somewhere. Nobody is shut behind a locked door without its key.
 - Relations tie people, places, items and groups together. Free types in UPPER_SNAKE_CASE: OWNS, WORKS_AT, LIVES_AT, MARRIED_TO, PARENT_OF, KNOWS {as} (between people), KNOWS_ABOUT (someone knows a secret about a thing or place), OWES {amount}, RIVAL_OF, LOVES, SUSPECTS. Not IN, LEADS_TO, AT, HAS, MEMBER_OF or INVOLVED_IN; those come from the fields above. Give every character two relations or more, and plant tension: a debt, a secret, a rivalry, a crime nobody has solved.
 - "props" holds any other facts as flat values: coins, age, wounded, locked. An item someone has hidden gets hidden: true and hiding_place (where exactly), so pictures leave it out until someone finds it.
 

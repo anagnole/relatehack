@@ -12,3 +12,4 @@
 - [Ask before installing](feedback_ask_before_installing.md): show the candidate, wait for a yes
 - [No blockquote drafts](feedback_no_blockquote_drafts.md): drafts as plain text, no `>` markers
 - [No em dash](feedback_no_em_dash.md): never use the em dash character
+- [Christos uses Haiku](feedback_christos_haiku.md): on Christos's machine the wrapper runs claude-haiku-5-5 to limit usage

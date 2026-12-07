@@ -2,7 +2,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from engine import sample, store
+from engine import generate, npcs, sample, store
 
 WHERE_IS_PLAYER = "MATCH (:Player)-[:AT]->(p:Place) RETURN p.id AS at"
 
@@ -19,7 +19,101 @@ def player_at(game):
     return [r["at"] for r in store.query(game, "world", WHERE_IS_PLAYER)["rows"]]
 
 
+def places_check(routes, enclosed=None):
+    """Runs the generator's stage 1 check on a small village and returns its error, or None."""
+    tree = {
+        "village": None, "street": "village", "yard": "village",
+        "inn": "village", "taproom": "inn", "cellar": "inn", "quarters": "inn", "bedroom": "quarters",
+        "smithy": "village", "forge_room": "smithy", "hut": "village",
+    }
+    flags = {"street": False, "yard": False, "inn": True, "quarters": True, "smithy": True, "hut": True, **(enclosed or {})}
+    places = [
+        {"id": i, "name": i, "kind": "place", "description": i, "looks": f"a plain test place called {i}, nothing more", "in": up,
+         **({"enclosed": flags[i]} if i in flags and flags[i] is not None else {})}
+        for i, up in tree.items()
+    ]
+    data = {"world": {"name": "Test", "hour": 9, "art_style": "ink"}, "places": places, "routes": routes}
+    try:
+        generate.check_places(len(places))(data)
+    except generate.Bad as e:
+        return str(e)
+    return None
+
+
+def generator_checks():
+    base = [
+        {"from": "street", "to": "taproom", "minutes": 1}, {"from": "taproom", "to": "cellar", "minutes": 1},
+        {"from": "street", "to": "forge_room", "minutes": 2},
+        {"from": "street", "to": "yard", "minutes": 2}, {"from": "yard", "to": "hut", "minutes": 1},
+        {"from": "taproom", "to": "bedroom", "minutes": 1},
+    ]
+    ok = places_check(base)
+    show("map that keeps to its walls (rooms to rooms, through the inn's private quarters' door, entrance rooms to the street, a hut to its yard)", ok)
+    assert ok is None
+    bad = places_check(base + [{"from": "cellar", "to": "forge_room", "minutes": 1}])
+    show("route from the inn's cellar straight into the smithy", bad)
+    assert "walls of inn and smithy" in bad
+    bad = places_check(base + [{"from": "street", "to": "bedroom", "minutes": 1}])
+    show("route from the street into a bedroom inside the inn's private quarters", bad)
+    assert "walls of" in bad and "quarters" in bad
+    bad = places_check(base + [{"from": "hut", "to": "taproom", "minutes": 1}])
+    show("route from a hut with no rooms straight into the taproom", bad)
+    assert "walls of inn and hut" in bad
+    bad = places_check(base + [{"from": "street", "to": "inn", "minutes": 1}])
+    show("route to a building that has rooms instead of its entrance room", bad)
+    assert "ends at inn" in bad
+    bad = places_check(base, enclosed={"smithy": None})
+    show("a building with rooms that does not say whether it is enclosed", bad)
+    assert "enclosed true or false for smithy" in bad
+    bad = places_check(base + [{"from": "street", "to": "hut", "minutes": 1, "locked": True, "key": "hut_key"}])
+    show("a locked route with no door", bad)
+    assert "no door" in bad
+    w = generate.check_places(3)({"world": {"name": "T", "hour": 9, "art_style": "ink"}, "places": [
+        {"id": i, "name": i, "description": i, "looks": "a plain test place, nothing more at all", "in": up, "enclosed": e}
+        for i, up, e in [("v", None, False), ("a", "v", False), ("b", "v", True)]
+    ], "routes": [{"from": "a", "to": "b", "minutes": 1, "door": "oak door", "locked": "true", "key": "b_key"}]})
+    show("a locked door and the key it asks the next stage for", {"routes": w["routes"], "keys": w["keys"]})
+    assert w["routes"][0]["props"] == {"minutes": 1, "door": "oak door", "locked": True, "key": "b_key"} and w["keys"] == {"b_key": ["a - b (oak door)"]}
+    w.update({"characters": {}, "groups": {}, "items": {}, "events": {}})
+    people = {"characters": [], "items": []}
+    try:
+        generate.check_people(w, 0)(people)
+        raise AssertionError("a missing key item passed")
+    except generate.Bad as e:
+        show("people stage without the key item", str(e))
+        assert "b_key" in str(e)
+
+
+def time_checks(game):
+    minute = store.store(game).execute("MATCH (w:World) RETURN w.minute AS m").data()[0]["m"]
+    npcs.apply_mind(game, "oswin", [{"create": {"label": "Goal", "text": "Ask the smith about the gear.", "when": "tomorrow"}}], minute)
+    task = [t for t in npcs.mind_context(game, "oswin", [])["tasks"] if t["text"].startswith("Ask the smith")][0]
+    npcs.apply_mind(game, "oswin", [{"update": {"id": task["id"], "set": {"when": "tonight"}}}], minute + 1440)
+    tasks = npcs.mind_context(game, "oswin", [])["tasks"]
+    show("a task set on one day and changed the next, as Oswin reads them", tasks)
+    assert {"id": task["id"], "text": "Ask the smith about the gear.", "when": "tomorrow", "set": generate.clock(minute)} == task
+    assert [t for t in tasks if t["id"] == task["id"]][0]["set"] == generate.clock(minute + 1440)
+    assert all("set" in t for t in tasks), "every sample task carries the minute it was set"
+
+    steps, real = [], npcs.meanwhile_steps
+    npcs.meanwhile_steps = lambda g, w, last, marks, reacted: steps.extend(
+        (b - a, sorted(reacted) if i == 0 else []) for i, (a, b) in enumerate(zip([last, *marks], marks))
+    )
+    try:
+        for span in (10, 40, 600, 1440):
+            steps.clear()
+            store.store(game).execute("MATCH (w:World) SET w.meanwhile_at = w.minute - $span", {"span": span})
+            npcs.run_meanwhile(game, span, {"pip"})
+            show(f"meanwhile steps for {span} minutes (pip reacted this turn)", steps)
+            assert sum(s for s, _ in steps) == (span if span >= npcs.MEANWHILE_EVERY else 0)
+            assert len(steps) <= npcs.MEANWHILE_STEPS and all(r == [] for _, r in steps[1:])
+            assert not steps or steps[0][1] == ["pip"]
+    finally:
+        npcs.meanwhile_steps = real
+
+
 def main():
+    generator_checks()
     store.SAVES = Path(tempfile.mkdtemp())
     game = "check"
     sample.build(game)
@@ -34,14 +128,40 @@ def main():
 
     moved = move(game, "forge")
     show("move player square -> forge, one LEADS_TO hop", moved)
-    assert moved["moves"] == [{"who": "player", "from": "square", "to": "forge", "minutes": 2}]
+    assert moved["moves"] == [{"who": "player", "from": "square", "to": "forge", "minutes": 2, "via": []}]
     assert moved["changed"]["edges"] == [{"source": "player", "type": "AT", "target": "forge"}]
     assert moved["changed"]["removed"]["edges"] == [{"source": "player", "type": "AT", "target": "square"}]
     assert player_at(game) == ["forge"]
 
     moved = move(game, "mill")
-    show("move player forge -> mill, no direct edge, route forge-square-bridge-mill", moved)
-    assert moved["moves"] == [{"who": "player", "from": "forge", "to": "mill", "minutes": 9}]
+    show("move player forge -> mill: the mill door is locked and the player has no key", moved)
+    made = store.apply_edits(game, [{"link": {"from": "square", "type": "LEADS_TO", "to": "mill", "set": {"locked": False}}}])
+    show("unlocking a pair of places with no route between them makes no shortcut", made["refused"])
+    assert made["applied"] == [] and "no route between square and mill" in made["refused"][0]["reason"]
+    assert moved["applied"] == [] and "locked: the heavy oak door with an iron lock between bridge and mill" in moved["refused"][0]["reason"]
+    assert player_at(game) == ["forge"]
+
+    keyed = store.apply_edits(game, [{"link": {"from": "oswin", "type": "AT", "to": "mill"}}, {"link": {"from": "oswin", "type": "AT", "to": "taproom"}}])
+    show("Oswin holds the mill key: he walks in and out with the door still locked", keyed["moves"])
+    assert keyed["refused"] == [] and [m["to"] for m in keyed["moves"]] == ["mill", "taproom"]
+    assert store.query(game, "world", "MATCH ()-[r:LEADS_TO]-(:Place {id: 'mill'}) RETURN r.locked AS locked")["rows"] == [{"locked": True}]
+
+    assert store.apply_edits(game, [{"link": {"from": "pip", "type": "AT", "to": "square"}}])["refused"] == []
+    moved = store.apply_edits(game, [
+        {"link": {"from": "mill", "type": "LEADS_TO", "to": "bridge", "set": {"locked": False}}},
+        {"link": {"from": "player", "type": "AT", "to": "mill"}},
+    ])
+    show("the door is forced open, then the player walks forge -> mill, route forge-square-bridge-mill", moved)
+    via = [{"place": "square", "after": 2}, {"place": "bridge", "after": 5}]
+    assert moved["refused"] == [] and moved["moves"] == [{"who": "player", "from": "forge", "to": "mill", "minutes": 9, "via": via}]
+    start = store.store(game).execute("MATCH (w:World) RETURN w.minute AS m").data()[0]["m"]
+    passed = npcs.passers_by(game, moved["moves"], start)
+    show("Pip stands in the square and sees the player pass on the way to the mill", passed)
+    assert passed == [{"npc": "pip", "saw": "player", "at": "square", "minute": start + 2}]
+    pip = store.query(game, "npc:pip", "MATCH (m:Memory) WHERE m.text STARTS WITH 'I saw' MATCH (c {id: 'player'})-[s:AT]->(p) RETURN m.text AS text, m.at AS at, p.id AS seen_at, s.seen AS seen")["rows"]
+    show("Pip's mind afterwards", pip)
+    assert pip == [{"text": "I saw Stranger pass through Market Square, going toward Old Bridge.", "at": start + 2, "seen_at": "square", "seen": start + 2}]
+    assert store.query(game, "world", "MATCH ()-[r:LEADS_TO]-(:Place {id: 'mill'}) RETURN count(r) AS n")["rows"] == [{"n": 1}]
     assert player_at(game) == ["mill"]
 
     moved = move(game, "isle")
@@ -110,6 +230,7 @@ def main():
     )
     assert any(n["labels"] == ["Self"] for n in mind["nodes"])
 
+    time_checks(game)
     store.close_game(game)
     print("\nall checks passed")
 

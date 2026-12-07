@@ -144,6 +144,32 @@ def reach(start, links):
     return seen
 
 
+def yes(value):
+    return value is True or str(value).strip().lower() in ("true", "yes", "1")
+
+
+def above(by_id, place_id):
+    out, up = [], by_id[place_id]["in"]
+    while up is not None:
+        out.append(up)
+        up = by_id[up]["in"]
+    return out
+
+
+def walls(by_id, a, b):
+    """The outer walls a route from a to b passes through: every enclosed place that holds one end and not the other,
+    plus an end that is itself a building with no rooms (enclosed, standing in open ground). Rooms are inside their
+    building's wall, so going from room to room passes none."""
+    up_a, up_b = above(by_id, a), above(by_id, b)
+    shared = {a, *up_a} & {b, *up_b}
+    crossed = [x for x in up_a + up_b if x not in shared and by_id[x].get("enclosed")]
+    for end in (a, b):
+        parent = by_id[end]["in"]
+        if end not in shared and by_id[end].get("enclosed") and not (parent and by_id[parent].get("enclosed")):
+            crossed.append(end)
+    return crossed
+
+
 def node(item, **extra):
     row = {"id": item["id"], "name": str(item.get("name") or item["id"]), "description": str(item.get("description") or "")}
     if item.get("kind"):
@@ -177,6 +203,9 @@ def check_places(target):
         if not art_style:
             raise Bad("world needs art_style: the look of every picture in the game")
         by_id = {p["id"]: node(p, looks=looks(p, "place"), **{"in": p.get("in")}) for p in places}
+        for p in places:
+            if p.get("enclosed") is not None:
+                by_id[p["id"]]["enclosed"] = yes(p["enclosed"])
         for p in by_id.values():
             if p["in"] is not None and p["in"] not in by_id:
                 raise Bad(f"place {p['id']} is in {p['in']!r}, which is not a place")
@@ -186,7 +215,11 @@ def check_places(target):
                     raise Bad(f"places {sorted(seen)} are inside each other in a loop")
                 seen.add(up)
                 up = by_id[up]["in"]
-        links, pairs = [], set()
+        parents = {p["in"] for p in by_id.values()}
+        unsure = sorted(i for i in parents - {None} if by_id[i]["in"] is not None and "enclosed" not in by_id[i])
+        if unsure:
+            raise Bad(f"say enclosed true or false for {', '.join(unsure)}: every place with places inside it, except the top place")
+        links, pairs, keys = [], set(), {}
         for r in data["routes"]:
             a, b = r["from"], r["to"]
             for end in (a, b):
@@ -194,10 +227,32 @@ def check_places(target):
                     raise Bad(f"route {a} -> {b}: {end!r} is not a place")
             if a == b:
                 raise Bad(f"route from {a} to itself")
-            if frozenset((a, b)) not in pairs:
-                pairs.add(frozenset((a, b)))
-                links.append({"a": a, "b": b, "props": {"minutes": max(1, int(r.get("minutes") or 1))}})
-        parents = {p["in"] for p in by_id.values()}
+            for end in (a, b):
+                if end in parents and by_id[end].get("enclosed"):
+                    raise Bad(f"route {a} - {b} ends at {end}, which has rooms inside it; the route goes to the room you enter it by")
+            crossed = walls(by_id, a, b)
+            if len(crossed) > 1:
+                raise Bad(
+                    f"route {a} - {b} goes through the walls of {' and '.join(crossed)}; a route passes through one outer wall at most: "
+                    "from just outside a building into the room you enter it by. Two buildings connect over the street, yard or ground between them"
+                )
+            if frozenset((a, b)) in pairs:
+                continue
+            pairs.add(frozenset((a, b)))
+            route = {"minutes": max(1, int(r.get("minutes") or 1))}
+            if r.get("door"):
+                route["door"] = str(r["door"])
+            if yes(r.get("locked")):
+                route["locked"] = True
+            if r.get("key"):
+                key = str(r["key"])
+                if not SLUG.fullmatch(key) or key in by_id or key in RESERVED:
+                    raise Bad(f"route {a} - {b}: key {key!r} must be a new lowercase slug for the key item, not a place id")
+                route["key"] = key
+                keys.setdefault(key, []).append(f"{a} - {b}" + (f" ({route['door']})" if "door" in route else ""))
+            if route.get("locked") and "door" not in route:
+                raise Bad(f"route {a} - {b} is locked but has no door: say what closes it")
+            links.append({"a": a, "b": b, "props": route})
         standing = list(dict.fromkeys([i for i in by_id if i not in parents] + [end for l in links for end in (l["a"], l["b"])]))
         reached = reach(standing[0], links)
         cut_off = [i for i in standing if i not in reached]
@@ -211,6 +266,7 @@ def check_places(target):
             "minute": (START_DAY - 1) * 1440 + hour * 60,
             "places": by_id,
             "routes": links,
+            "keys": keys,
             "standing": standing,
         }
 
@@ -223,6 +279,9 @@ def check_people(w, npcs):
         if len(chars) != npcs:
             raise Bad(f"{len(chars)} characters; make exactly {npcs}")
         unique([x["id"] for x in chars + groups + items], ids(w) | RESERVED, "character, group or item")
+        missing = [k for k in w["keys"] if k not in {i["id"] for i in items}]
+        if missing:
+            raise Bad(f"the map's locks need these key items: {', '.join(missing)}; add each as an item with exactly that id")
         people = {c["id"]: node(c, looks=looks(c, "character"), at=c["at"]) for c in chars}
         for c in people.values():
             if c["at"] not in w["standing"]:
@@ -300,6 +359,9 @@ def check_mind(w, npc):
                     raise Bad(f"memory {m['text']!r:.60}: {event!r} is not an event")
                 if event not in mine and told_by is None:
                     raise Bad(f"{npc} took no part in {event}; that memory needs told_by, the character who told them")
+                if event not in mine and told_by not in w["events"][event]["involved"]:
+                    who = ", ".join(w["events"][event]["involved"])
+                    raise Bad(f"memory of {event}: told_by {told_by!r} took no part in it; the teller must be one of {who}")
                 remembered.add(event)
                 at = w["events"][event]["at"]
             else:
@@ -446,8 +508,8 @@ def write_mind(db, w, npc, mind):
     c = w["characters"][npc]
     db.execute(
         "CREATE (s:Self {id: $id, name: $name, personality: $personality, voice: $voice}) "
-        "WITH s UNWIND $tasks AS t CREATE (s)-[:WANTS]->(:Goal {id: t.id, text: t.text, when: t.when, done: false})",
-        {"id": npc, "name": c["name"], **{k: mind[k] for k in ("personality", "voice", "tasks")}},
+        "WITH s UNWIND $tasks AS t CREATE (s)-[:WANTS]->(:Goal {id: t.id, text: t.text, when: t.when, done: false, at: $now})",
+        {"id": npc, "name": c["name"], "now": w["minute"], **{k: mind[k] for k in ("personality", "voice", "tasks")}},
     )
     beliefs = {**mind["views"], **{p["id"]: p["view"] for p in mind["people"]}}
     mentioned = [p["id"] for p in mind["people"]] + [r["place"] for r in mind["routine"]]
@@ -465,6 +527,43 @@ def write_mind(db, w, npc, mind):
     )
     for m in mind["memories"]:
         db.execute(MEMORY, m)
+
+
+def tellings(w, minds):
+    """The teller's side of every second-hand memory: if Oswin remembers that Brenna told him
+    about the casks, Brenna remembers telling Oswin. Skipped when the teller's own mind
+    already has a memory about the listener and the same event (or the same things)."""
+    out, seen = {}, set()
+    for listener, mind in minds.items():
+        for m in mind["memories"]:
+            teller = m["told_by"]
+            if not teller:
+                continue
+            event = next((t for t in m["about"] if t in w["events"]), None)
+            topic = [event] if event else [t for t in m["about"] if t != teller]
+            key = (teller, listener, tuple(topic))
+            if key in seen:
+                continue
+            seen.add(key)
+            want = {listener, *topic}
+            if any(want <= set(x["about"]) for x in minds[teller]["memories"]):
+                continue
+            names = [w[k][t]["name"] for t in topic for k in ("characters", "places", "items", "events") if t in w[k]]
+            text = f"I told {w['characters'][listener]['name']} about {', '.join(names) or 'what I knew'}."
+            about = list(dict.fromkeys([listener, *topic, *(t for t in m["about"] if t != teller)]))
+            out.setdefault(teller, []).append({"text": text, "at": m["at"], "importance": m["importance"], "about": about, "told_by": None})
+    return out
+
+
+def write_tellings(game_id, w, minds):
+    for teller, memories in tellings(w, minds).items():
+        db = store.store(game_id, f"npc:{teller}")
+        have = {r["id"] for r in db.execute("MATCH (n) WHERE n.id IS NOT NULL RETURN n.id AS id").data()}
+        for node_id in dict.fromkeys(t for m in memories for t in m["about"]):
+            if node_id not in have and node_id != teller:
+                add_nodes(db, kind_of(w, node_id), [world_node(w, node_id)])
+        for m in memories:
+            db.execute(MEMORY, m)
 
 
 def write_player(game_id, w, data):
@@ -488,6 +587,10 @@ def write_player(game_id, w, data):
 
 def place_lines(w):
     return "\n".join(f"{p['id']} ({p.get('kind', 'place')}) {p['name']}" + (f", in {p['in']}" if p["in"] else "") for p in w["places"].values())
+
+
+def key_lines(w):
+    return "\n".join(f"- {k} opens {', '.join(where)}" for k, where in w["keys"].items()) or "- none"
 
 
 def facts(row):
@@ -556,7 +659,7 @@ def new_game(setting, size="small", npc_count=4, timings=None):
         day, time_of_day = START_DAY, now.split(", ")[1]
         world = f"{w['name']}. {w['description']}"
         prompt = fill(
-            prompts.PEOPLE, setting=setting, world=world, places=place_lines(w), standing=", ".join(w["standing"]),
+            prompts.PEOPLE, setting=setting, world=world, places=place_lines(w), standing=", ".join(w["standing"]), keys=key_lines(w),
             npcs=npc_count, groups=max(2, npc_count // 2), items=places // 2 + 2 * npc_count,
         )
         w.update(ask("2 people", prompt, check_people(w, npc_count), timings))
@@ -587,6 +690,7 @@ def new_game(setting, size="small", npc_count=4, timings=None):
         timings.append({"stage": "4 minds, all", "seconds": time.time() - start, "tries": None, "tokens": None, "errors": []})
         for npc, mind in minds.items():
             write_mind(store.store(game_id, f"npc:{npc}", create=True), w, npc, mind)
+        write_tellings(game_id, w, minds)
         types = sorted({r["type"] for r in w["relations"]})
         prompt = fill(
             prompts.PLAYER, setting=setting, world=world, day=day, time=time_of_day, standing=", ".join(w["standing"]),
@@ -625,10 +729,15 @@ def report(game_id, timings):
             tree(p["id"], depth + 1)
 
     tree(None, 1)
-    routes = rows("MATCH (a:Place)-[r:LEADS_TO]->(b:Place) RETURN a.id AS a, b.id AS b, r.minutes AS minutes ORDER BY a, b")
+    routes = rows(
+        "MATCH (a:Place)-[r:LEADS_TO]->(b:Place) RETURN a.id AS a, b.id AS b, r.minutes AS minutes, "
+        "r.door AS door, r.locked AS locked, r.key AS key ORDER BY a, b"
+    )
     print(f"\nMap ({len(routes)} routes)")
     for r in routes:
-        print(f"  {r['a']} -- {r['b']}  {r['minutes']} min")
+        door = f"  {r['door']}" if r["door"] else ""
+        lock = f", locked, key {r['key'] or 'none'}" if r["locked"] else (f", key {r['key']}" if r["key"] else "")
+        print(f"  {r['a']} -- {r['b']}  {r['minutes']} min{door}{lock}")
 
     people = rows(
         "MATCH (c:Character)-[:AT]->(p:Place) RETURN c.id AS id, c.name AS name, p.id AS at, c.description AS description, "
