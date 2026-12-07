@@ -18,6 +18,7 @@ MEMORIES = 6
 MIND_LABELS = {"Memory", "Goal", "Routine", "Character", "Place", "Item", "Group", "Event"}
 BELIEFS = ("Character", "Place", "Item", "Group", "Event")
 SELF_IDS = {"self", "me"}
+_pending = {}
 
 SENSES = """
 MATCH (me:Character {id: $id})-[:AT]->(here:Place)
@@ -38,6 +39,10 @@ PLACES = "MATCH (p:Place) RETURN p.id AS id, p.name AS name, p.kind AS kind ORDE
 ROUTES = "MATCH (a:Place)-[r:LEADS_TO]->(b:Place) RETURN a.id AS a, b.id AS b, r.minutes AS minutes ORDER BY a, b"
 WORLD = "MATCH (w:World) RETURN w.minute AS minute, w.meanwhile_at AS last, w.setting AS setting"
 PLAYER_AT = "MATCH (:Player)-[:AT]->(p:Place) RETURN p.id AS id"
+ITEMS = (
+    "MATCH (i:Item) OPTIONAL MATCH (i)-[:AT]->(p:Place) OPTIONAL MATCH (c:Character)-[:HAS]->(i) "
+    "RETURN i.id AS id, i.name AS name, p.id AS at, c.id AS held_by ORDER BY id"
+)
 MEANWHILE_AT = "MATCH (w:World) SET w.meanwhile_at = $minute"
 
 SELF = "MATCH (s:Self) RETURN s {.*} AS me"
@@ -59,6 +64,7 @@ MATCH (m:Memory) OPTIONAL MATCH (m)-[:TOLD_BY]->(t)
 RETURN m.text AS text, m.at AS at, t.id AS told_by
 ORDER BY coalesce(m.importance, 5) + m.at / 1440.0 DESC LIMIT $n
 """
+KNOWN = "MATCH (n) WHERE n:Character OR n:Place OR n:Item OR n:Group RETURN n.id AS id, n.name AS name ORDER BY id"
 UNNAMED_TASKS = "MATCH (g:Goal) WHERE g.id IS NULL RETURN elementId(g) AS e"
 NAME_TASK = "MATCH (g:Goal) WHERE elementId(g) = $e SET g.id = $id"
 
@@ -83,8 +89,12 @@ When you have decided, reply with one JSON object only:
 
 world: edits for what your own body does right now, applied in order; the engine refuses what breaks its rules:
   {"link": {"from": "$id", "type": "AT", "to": "place id"}}: walk away, only along the exits
-  {"link": {"from": "$id", "type": "HAS", "to": "item id"}}: pick up or take an item; {"link": {"from": "other id", "type": "HAS", "to": "item id"}} hands it over
-  {"update": {"id": "$id", "set": {"looks": "..."}}}: a visible change on you or on something you handle
+  {"link": {"from": "$id", "type": "HAS", "to": "item id"}}: pick up or take an item; {"link": {"from": "other id", "type": "HAS", "to": "item id"}} hands it over; {"link": {"from": "item id", "type": "AT", "to": "place id"}} puts it down
+  {"create": {"label": "Item", "id": "new_slug", "name": "...", "description": "...", "looks": "material, colour, size, condition"}} and then a HAS or AT link for it: something new comes into being (a mug of ale poured, a note written)
+  {"update": {"id": "item id or $id", "set": {"looks": "...", "burning": false}}}: a visible change; keep looks and properties true to what happened
+  Food or drink you serve goes on the table or counter ({"link": {"from": "item id", "type": "AT", "to": "place id"}}), never into someone's hands as HAS unless they will carry it away; serve a portion as a new small Item rather than the whole dish. {"delete": "item id"} when something is eaten, drunk up or used up.
+  Whatever your "does" says you pick up, put down, hand over, pour, break or move must be in these edits, or it did not happen. Gestures, faces and words need no edit.
+Bodies, clothes and things look exactly as their looks say: never invent a scar, a missing finger or an object that is not there.
 mind: edits on your own mind, applied in order; your own id there is $id:
 """ + MIND_EDITS_HELP
 
@@ -101,6 +111,7 @@ What you remember about them:
 $memories
 Also on your mind:
 $recent
+Ids you know: $known
 
 What do you do?"""
 
@@ -121,13 +132,14 @@ minds: for a person whose tasks changed, their id to a list of edits on their ow
 meetings: when a task or a feeling makes one person on the list seek out another, or two of them end up in the same place with something to say:
   {"from": "who starts it", "with": "the other", "purpose": "Olaf looks for Brenna: he wants to know who took his axe"}
   Put both in the same place with your edits (move the one who seeks the other). At most $max, the most important first. Each meeting is played as its own scene later; do not write what they say.
-  Someone whose task involves the player may walk to where the player is; they meet the player on the player's turn, not here."""
+  "with" can be "player" when someone has open business with the player (an offer they made, a debt, a question, a grudge, a task that needs the player): move them to where the player is, and they speak to the player on the player's next turn. A meeting where the player is also plays in front of the player on their next turn."""
 
 MEANWHILE_USER = """Time passes from $start to $end: $minutes minutes.
 
 Places: $places
 Routes, walking minutes: $routes
-The player is at $player.
+Items: $items
+The player (id player, known to people here as $player_name) is at $player.
 
 The people:
 $people"""
@@ -143,13 +155,14 @@ Reply with one JSON object only:
 {"exchange": [{"who": "id", "says": "words aloud, or empty", "does": "a short visible action, or empty", "about": ["ids of the people, places, items or events this line speaks of"]}],
  "world": [], "minds": {"id": []}, "summary": "one sentence: what happened, as a witness would tell it"}
 
-world: edits for what they physically do, applied in order: {"link": {"from": "id", "type": "HAS", "to": "item id"}} hands an item over, {"link": {"from": "id", "type": "AT", "to": "place id"}} walks off, {"update": {"id": "id", "set": {...}}} is a visible change.
+world: edits for what they physically do, applied in order: {"link": {"from": "id", "type": "HAS", "to": "item id"}} hands an item over or picks it up, {"link": {"from": "item id", "type": "AT", "to": "place id"}} puts it down, {"link": {"from": "id", "type": "AT", "to": "place id"}} walks off, {"create": {"label": "Item", "id": "new_slug", "name": "...", "description": "...", "looks": "..."}} plus a HAS or AT link makes something new, {"update": {"id": "id", "set": {"looks": "...", ...}}} is a visible change. Any object a "does" picks up, puts down, hands over, pours or breaks must be in these edits, or it did not happen. Served food or drink goes AT the place (a portion as a new small Item), not HAS; {"delete": "item id"} when it is eaten or drunk up. Bodies, clothes and things look exactly as their looks say.
 minds: for each of the two, their id to edits on their own mind:
 """ + MIND_EDITS_HELP.replace("$id", "their id") + """
 The engine itself records what each one heard the other say."""
 
 MEETING_USER = """Now: $time, at $place.
 $opener
+Ids they know: $known
 
 $first
 
@@ -402,13 +415,14 @@ def mind_context(game_id, npc, concerned):
         "about": about,
         "recent": [m for m in rows(mind, RECENT, n=4) if m not in about],
         "strongest": rows(mind, STRONGEST),
+        "known": [f"{r['id']} ({r['name']})" for r in rows(mind, KNOWN)],
     }
 
 
-def prepare(game_id, npc, role, event):
+def prepare(game_id, npc, role, event, minute):
     world = store.store(game_id)
     senses = rows(world, SENSES, id=npc)[0]
-    about = perceive(game_id, npc, senses, event, role, event["at"])
+    about = perceive(game_id, npc, senses, event, role, minute)
     context = mind_context(game_id, npc, list(dict.fromkeys([p["id"] for p in senses["people"]] + about)))
     context["setting"] = rows(world, WORLD)[0]["setting"]
     return senses, context
@@ -442,36 +456,39 @@ def think(owner, game_id, npc, messages, trace):
     raise llm.LLMError(f"{npc}: no answer after {RECALL_STEPS} steps")
 
 
-def event_line(event, role, place):
+def event_line(event, role):
     told = f"{event['name']}: {event['description']}"
     if role == "heard":
-        return f"You heard this from {place}, nearby: {told}"
+        return f"You heard this from {event['place_name']}, nearby: {told}"
     return f"You took part in this, just now: {told}" if role == "did" else f"You saw this happen here, just now: {told}"
 
 
-def react_one(owner, game_id, npc, role, event, changed, trace):
+def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=None):
     try:
-        senses, c = owner.call(prepare, game_id, npc, role, event)
+        senses, c = owner.call(prepare, game_id, npc, role, event, minute)
         me = c["self"]
+        player = next((p["name"] for p in senses["people"] if p["id"] == "player"), "the player")
+        sought = f"You came here to find {player} (id player), who is here now. Why: {purpose}"
+        happening = sought if role == "approach" else event_line(event, role) + (f"\n{sought}" if purpose else "")
         system = fill(
             REACT_SYSTEM, name=me["name"], id=npc, setting=c["setting"], personality=me.get("personality") or "",
             voice=me.get("voice") or "", schema=store.MIND_SCHEMA,
         )
         user = fill(
-            REACT_USER, time=now(event["at"]), event=event_line(event, role, event.get("place_name") or event["place"]),
+            REACT_USER, time=now(minute), event=happening,
             senses=json.dumps({k: senses[k] for k in ("place", "within", "people", "items", "exits", "you")}, indent=1),
             routine=json.dumps(c["routine"]), tasks=json.dumps(c["tasks"]), people=json.dumps(c["people"]),
-            memories=memory_lines(c["about"]), recent=memory_lines(c["recent"]),
+            memories=memory_lines(c["about"]), recent=memory_lines(c["recent"]), known="; ".join(c["known"]),
         )
         answer = think(owner, game_id, npc, [{"role": "system", "content": system}, {"role": "user", "content": user}], trace)
-        world, mind = owner.call(commit, game_id, npc, answer, event["at"], changed)
+        world, mind = owner.call(commit, game_id, npc, answer, minute, changed)
     except llm.LLMError as e:
         trace.append({"step": f"{npc} failed", "error": str(e)})
         return None
     trace.append({"step": f"{npc} world", **{k: world[k] for k in ("applied", "refused", "moves")}})
     trace.append({"step": f"{npc} mind", **mind})
     return {
-        "id": npc, "name": me["name"], "role": role, "says": str(answer.get("says") or "").strip(), "to": answer.get("to"),
+        "id": npc, "name": me["name"], "role": role, "says": str(answer.get("says") or "").strip(), "to": answer.get("to") if isinstance(answer.get("to"), str) else None,
         "does": str(answer.get("does") or "").strip(), "about": ids(answer.get("about")),
         "refused": [r["reason"] for r in world["refused"]], "mind": mind["applied"],
     }
@@ -484,7 +501,7 @@ def overhear(game_id, reaction, positions, event, minute):
         return []
     to = positions.get(reaction["to"], {}).get("name") if reaction.get("to") else None
     text = f"{reaction['name']} said" + (f" to {to}" if to else "") + f": \"{reaction['says']}\""
-    about = [event["id"], *reaction["about"]]
+    about = ([event["id"]] if event else []) + reaction["about"]
     hearers = [n for n, p in positions.items() if p["place"] == where and n != speaker and has_mind(game_id, n)]
     for hearer in hearers:
         hear(game_id, hearer, speaker, text, about, minute)
@@ -493,27 +510,56 @@ def overhear(game_id, reaction, positions, event, minute):
 
 def react(game_id, noticed, event, changed=None, trace=None):
     trace = [] if trace is None else trace
-    noticed = {npc: role for npc, role in (noticed or {}).items() if has_mind(game_id, npc)}
-    if not noticed or not event:
+    noticed = {npc: role for npc, role in (noticed or {}).items() if has_mind(game_id, npc)} if event else {}
+    waiting = _pending.pop(game_id, [])
+    purposes = {m["from"]: m["purpose"] for m in waiting if m["with"] == "player" and m["from"] in noticed}
+    waiting = [m for m in waiting if not {m["from"], m["with"]} & set(noticed)]
+    if not noticed and not waiting:
         return []
-    positions = {r["id"]: r for r in rows(store.store(game_id), POSITIONS)}
-    event = {**event, "place_name": next((p["place_name"] for p in positions.values() if p["place"] == event["place"]), event["place"])}
+    world = store.store(game_id)
+    positions = {r["id"]: r for r in rows(world, POSITIONS)}
+    here = positions.get("player", {}).get("place")
+    _pending[game_id] = [m for m in waiting if m["with"] != "player" and m["place"] != here]
+    pending = [m for m in waiting if m["place"] == here and all(positions.get(x, {}).get("place") == here for x in (m["from"], m["with"]))]
+    if not noticed and not pending:
+        return []
+    w = rows(world, WORLD)[0]
+    minute = event["at"] if event else w["minute"]
+    if event:
+        event = {**event, "place_name": next((p["place_name"] for p in positions.values() if p["place"] == event["place"]), event["place"])}
+    approaches = [m for m in pending if m["with"] == "player"]
+    meetings = [m for m in pending if m["with"] != "player"]
     owner = Owner()
-    tasks = [lambda npc=npc, role=role: react_one(owner, game_id, npc, role, event, changed, trace) for npc, role in noticed.items()]
-    reactions = [r for r in owner.run(tasks) if r]
+    tasks = [
+        lambda npc=npc, role=role: react_one(owner, game_id, npc, role, event, minute, changed, trace, purposes.get(npc))
+        for npc, role in noticed.items()
+    ]
+    tasks += [lambda m=m: react_one(owner, game_id, m["from"], "approach", None, minute, changed, trace, m["purpose"]) for m in approaches]
+    tasks += [lambda m=m: meet(owner, game_id, m, minute, w["setting"], trace, changed) for m in meetings]
+    results = owner.run(tasks)
+    split = len(noticed) + len(approaches)
+    reactions, scenes = [r for r in results[:split] if r], results[split:]
     for r in reactions:
-        r["heard_by"] = overhear(game_id, r, positions, event, event["at"])
-    log(game_id, {"kind": "reactions", "minute": event["at"], "time": now(event["at"]), "event": event["id"], "reactions": reactions})
-    return [{k: r[k] for k in ("id", "name", "says", "to", "does", "refused") if r.get(k)} for r in reactions]
+        r["heard_by"] = overhear(game_id, r, positions, event, minute)
+    log(game_id, {"kind": "reactions", "minute": minute, "time": now(minute), "event": event and event["id"], "reactions": reactions, "meetings": scenes})
+    lines = [
+        {"id": x["who"], "name": positions[x["who"]]["name"], "says": x.get("says"), "does": x.get("does")}
+        for scene in scenes if scene.get("place") == here for x in scene.get("exchange", [])
+    ]
+    shown = [{k: r[k] for k in ("id", "name", "says", "to", "does", "refused") if r.get(k)} for r in reactions]
+    return shown + [{k: v for k, v in x.items() if v} for x in lines]
 
 
 def brief(game_id, npc):
     status = rows(store.store(game_id), STATUS, id=npc)[0]
-    c = mind_context(game_id, npc, [])
+    c = mind_context(game_id, npc, ["player"])
+    player = c["people"][0] if c["people"] else None
     return {
         "id": npc, "name": c["self"]["name"], "personality": c["self"].get("personality"), "at": status["at"],
         "holds": status["holds"], "routine": c["routine"], "tasks": c["tasks"], "feels": c["strongest"],
         "remembers": memory_lines(c["recent"]).splitlines(),
+        "the_player": {"trust": player.get("trust"), "liking": player.get("liking"), "remembers": memory_lines(c["about"][:3]).splitlines()}
+        if player else "has not met the player",
     }
 
 
@@ -522,68 +568,79 @@ def person(game_id, npc, other):
     c = mind_context(game_id, npc, [other])
     me = c["self"]
     visible = {k: v for k, v in status["props"].items() if k not in ("id", "name", "description")}
-    return {
+    block = {
         "id": npc, "name": me["name"], "personality": me.get("personality"), "voice": me.get("voice"),
         "status": {"where": status["place"], "holds": status["holds"], **visible}, "tasks": c["tasks"],
         "about_the_other": c["people"][0] if c["people"] else "has never met them",
         "remembers_about_the_other": memory_lines(c["about"]).splitlines(),
         "also_on_their_mind": memory_lines(c["recent"]).splitlines(),
     }
+    return block, c["known"]
 
 
-def settle(game_id, m, scene, minute):
+def settle(game_id, m, scene, minute, changed=None):
     a, b = m["from"], m["with"]
     names = {x["id"]: x["name"] for x in m["people"]}
     lines = [x for x in listed(scene.get("exchange")) if isinstance(x, dict) and x.get("who") in (a, b)]
     summary = str(scene.get("summary") or f"{names[a]} and {names[b]} talked.").strip()
     event_id = f"{slug(names[a] + ' talks to ' + names[b])}_{minute}"
+    bystanders = [r["id"] for r in rows(store.store(game_id), POSITIONS) if r["place"] == m["place"] and r["id"] not in (a, b)]
     edits = [
         {"create": {"label": "Event", "id": event_id, "name": f"{names[a]} talks to {names[b]}", "description": summary, "at": minute}},
         {"link": {"from": event_id, "type": "AT", "to": m["place"]}},
         *({"link": {"from": x, "type": "INVOLVED_IN", "to": event_id, "set": {"role": "did"}}} for x in (a, b)),
+        *({"link": {"from": x, "type": "INVOLVED_IN", "to": event_id, "set": {"role": "saw"}}} for x in bystanders),
     ]
-    world = store.apply_edits(game_id, edits + listed(scene.get("world")))
+    world = store.apply_edits(game_id, edits + listed(scene.get("world")), changed)
     minds = {x: apply_mind(game_id, x, mapping(scene.get("minds")).get(x), minute) for x in (a, b)}
-    for speaker, hearer in ((a, b), (b, a)):
+    for speaker, other in ((a, b), (b, a)):
         said = [x for x in lines if x["who"] == speaker and str(x.get("says") or "").strip()]
-        if said:
-            text = f"{names[speaker]} told me: " + " ".join(f"\"{str(x['says']).strip()}\"" for x in said)
-            about = [event_id, *(i for x in said for i in ids(x.get("about")))]
-            hear(game_id, hearer, speaker, text, about, minute)
+        if not said:
+            continue
+        words = " ".join(f"\"{str(x['says']).strip()}\"" for x in said)
+        about = [event_id, *(i for x in said for i in ids(x.get("about")))]
+        hear(game_id, other, speaker, f"{names[speaker]} told me: {words}", about, minute)
+        for bystander in bystanders:
+            if has_mind(game_id, bystander):
+                hear(game_id, bystander, speaker, f"I overheard {names[speaker]} say to {names[other]}: {words}", about, minute)
     return {
         "from": a, "with": b, "place": m["place"], "purpose": m["purpose"], "event": event_id, "exchange": lines, "summary": summary,
-        "refused": [r["reason"] for r in world["refused"]] + [r["reason"] for x in minds.values() for r in x["refused"]],
+        "bystanders": bystanders, "refused": [r["reason"] for r in world["refused"]] + [r["reason"] for x in minds.values() for r in x["refused"]],
         "minds": {x: r["applied"] for x, r in minds.items()},
     }
 
 
-def meet(owner, game_id, m, minute, setting, trace):
+def meet(owner, game_id, m, minute, setting, trace, changed=None):
     a, b = m["from"], m["with"]
     try:
-        m["people"] = owner.call(lambda: [person(game_id, a, b), person(game_id, b, a)])
-        first, second = m["people"]
+        (first, known_a), (second, known_b) = owner.call(lambda: [person(game_id, a, b), person(game_id, b, a)])
+        m["people"] = [first, second]
         place = owner.call(lambda: rows(store.store(game_id), store.NODE, id=m["place"])[0]["props"]["name"])
         scene = ask_json(
             fill(MEETING_SYSTEM, setting=setting),
             fill(
                 MEETING_USER, time=now(minute), place=place, opener=f"{first['name']} started it. {m['purpose']}",
-                first=json.dumps(first, indent=1), second=json.dumps(second, indent=1),
+                known="; ".join(dict.fromkeys(known_a + known_b)), first=json.dumps(first, indent=1), second=json.dumps(second, indent=1),
             ),
             trace, f"meeting {a} {b}",
         )
-        return owner.call(settle, game_id, m, scene, minute)
+        return owner.call(settle, game_id, m, scene, minute, changed)
     except llm.LLMError as e:
         return {"from": a, "with": b, "error": str(e)}
 
 
 def pick(meetings, npcs, positions):
+    player = positions.get("player", {}).get("place")
     chosen, busy, noted = [], set(), []
     for m in listed(meetings):
-        a, b = mapping(m).get("from"), mapping(m).get("with")
+        m = mapping(m)
+        a, b = (x if isinstance(x, str) else None for x in (m.get("from"), m.get("with")))
         together = a in positions and b in positions and positions[a]["place"] == positions[b]["place"]
-        if a in npcs and b in npcs and a != b and together and not {a, b} & busy and len(chosen) < MAX_MEETINGS:
-            chosen.append({"from": a, "with": b, "purpose": str(m.get("purpose") or ""), "place": positions[a]["place"]})
-            busy |= {a, b}
+        ok = a in npcs and (b in npcs or b == "player") and a != b and together and a not in busy and b not in busy
+        if ok and len(chosen) < MAX_MEETINGS:
+            place = positions[a]["place"]
+            chosen.append({"from": a, "with": b, "purpose": str(m.get("purpose") or ""), "place": place, "here": place == player})
+            busy |= {a, b} - {"player"}
         else:
             noted.append(m)
     return chosen, noted
@@ -613,23 +670,26 @@ def run_meanwhile(game_id, minutes, reacted):
     if npcs:
         places = "; ".join(f"{p['id']} ({p['name']}, {p['kind']})" for p in rows(world, PLACES))
         routes = "; ".join(f"{r['a']} - {r['b']} {r['minutes']}" for r in rows(world, ROUTES))
-        player = (rows(world, PLAYER_AT) or [{"id": "nowhere"}])[0]["id"]
+        player = positions.get("player", {"place": "nowhere", "name": "the player"})
+        items = "; ".join(f"{i['id']} ({i['name']}) " + (f"held by {i['held_by']}" if i["held_by"] else f"at {i['at']}") for i in rows(world, ITEMS))
         people = json.dumps([brief(game_id, n) for n in npcs], indent=1)
         plan = ask_json(
             fill(MEANWHILE_SYSTEM, setting=w["setting"], max=MAX_MEETINGS),
-            fill(MEANWHILE_USER, start=now(last), end=now(minute), minutes=minute - last, places=places, routes=routes, player=player, people=people),
+            fill(MEANWHILE_USER, start=now(last), end=now(minute), minutes=minute - last, places=places, routes=routes, items=items, player=player["place"], player_name=player["name"], people=people),
             trace, "meanwhile",
         )
         applied = store.apply_edits(game_id, listed(plan.get("edits")))
         minds = {n: apply_mind(game_id, n, e, minute) for n, e in mapping(plan.get("minds")).items() if n in npcs}
         positions = {r["id"]: r for r in rows(world, POSITIONS)}
-        chosen, noted = pick(plan.get("meetings"), npcs, positions)
+        carried = [m for m in _pending.pop(game_id, []) if m["from"] in npcs and m["with"] in npcs]
+        chosen, noted = pick(carried + listed(plan.get("meetings")), npcs, positions)
+        _pending[game_id] = [m for m in chosen if m["here"]]
         owner = Owner()
-        scenes = owner.run([lambda m=m: meet(owner, game_id, m, minute, w["setting"], trace) for m in chosen])
+        scenes = owner.run([lambda m=m: meet(owner, game_id, m, minute, w["setting"], trace) for m in chosen if not m["here"]])
         entry.update(
             summary=plan.get("summary"), applied=applied["applied"], moves=applied["moves"],
             refused=applied["refused"] + [r for x in minds.values() for r in x["refused"]],
-            minds={n: x["applied"] for n, x in minds.items()}, meetings=scenes, noted=noted,
+            minds={n: x["applied"] for n, x in minds.items()}, meetings=scenes, waiting=_pending.get(game_id, []), noted=noted,
             seconds=[{"step": t["step"], "seconds": t["seconds"]} for t in trace if "seconds" in t],
         )
     for r in rows(world, POSITIONS):

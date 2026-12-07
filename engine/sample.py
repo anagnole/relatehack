@@ -31,7 +31,7 @@ CREATE
   (bridge)-[:LEADS_TO {minutes: 4}]->(mill),
   (bridge)-[:LEADS_TO {minutes: 10}]->(woods),
 
-  (player:Character:Player {id: 'player', name: 'Stranger', description: 'A traveller who walked in at dusk.', coins: 5, looks: 'Lean traveller of about thirty, short dark hair, weathered face, mud-spattered grey hooded cloak, worn leather boots, a small pack on the back.'}),
+  (player:Character:Player {id: 'player', name: 'Stranger', description: 'A traveller who walked in at dusk.', coins: 5, looks: 'Woman of about thirty, lean, short dark hair, weathered face, mud-spattered grey hooded cloak, worn leather boots, a small pack on the back.'}),
   (brenna:Character {id: 'brenna', name: 'Brenna', description: 'Innkeeper of the Drowned Lantern, sharp-eyed and talkative.', looks: 'Stout woman of about fifty, red cheeks, grey-streaked auburn hair in a bun, sleeves rolled up, stained linen apron over a green wool dress.'}),
   (tomas:Character {id: 'tomas', name: 'Tomas', description: 'The village smith, big, slow-spoken, honest.', looks: 'Huge broad-shouldered man of about forty, shaved head, thick black beard, scorched leather apron, bare forearms covered in burn scars.'}),
   (oswin:Character {id: 'oswin', name: 'Oswin', description: 'The miller, the richest man in the village and the most suspicious.', coins: 140, looks: 'Thin stooped man of about sixty, pinched face, white hair under a black felt cap, fine dark blue wool coat dusted with flour, a fat purse on his belt.'}),
