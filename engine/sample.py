@@ -178,6 +178,7 @@ def build(game_id="sample"):
     store.store(game_id, "world", create=True).execute(WORLD)
     for npc, cypher in MINDS.items():
         store.store(game_id, f"npc:{npc}", create=True).execute(cypher)
+    store.place_on_map(game_id)
     store.close_game(game_id)
 
 

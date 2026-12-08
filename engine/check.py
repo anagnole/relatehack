@@ -1,4 +1,5 @@
 import json
+import math
 import tempfile
 from pathlib import Path
 
@@ -115,12 +116,74 @@ def time_checks(game):
         npcs.meanwhile_steps = real
 
 
+def spots(shown):
+    return {p["id"]: (p["x"], p["y"]) for p in shown["places"]}
+
+
+def closest(shown):
+    points = list(spots(shown).values())
+    return min(math.hypot(a[0] - b[0], a[1] - b[1]) for i, a in enumerate(points) for b in points[i + 1 :])
+
+
+def map_checks(game, first_map):
+    start = store.store(game).execute("MATCH (w:World) RETURN w.minute AS m").data()[0]["m"]
+    visits = store.query(game, "world", "MATCH (:Player)-[v:VISITED]->(p:Place) RETURN p.id AS place, v.first AS first, v.last AS last ORDER BY first, place")["rows"]
+    show("VISITED after square -> forge -> (square, bridge) -> mill, with first and latest arrival", visits)
+    assert visits == [
+        {"place": "square", "first": start, "last": start + 2},
+        {"place": "forge", "first": start + 2, "last": start + 2},
+        {"place": "bridge", "first": start + 5, "last": start + 5},
+        {"place": "mill", "first": start + 9, "last": start + 9},
+    ]
+    walked = store.map_data(game)
+    show("the map at the mill", walked)
+    assert walked["here"] == "mill" and [p["id"] for p in walked["places"] if p["visited"]] == ["square", "forge", "bridge", "mill"]
+    assert all(spots(walked)[i] == xy for i, xy in spots(first_map).items()), "places placed at the start never move"
+    assert closest(walked) >= store.MAP_GAP
+
+    grown = store.apply_edits(game, [
+        {"create": {"label": "Place", "id": "millpond", "kind": "wilds", "name": "Millpond", "description": "Still water behind the mill.", "looks": "A dark pond ringed with reeds and a rotten jetty.", "map_x": 0, "map_y": 0}},
+        {"link": {"from": "millpond", "type": "IN", "to": "brackenford"}},
+        {"link": {"from": "mill", "type": "LEADS_TO", "to": "millpond", "set": {"minutes": 2}}},
+        {"create": {"label": "Place", "id": "tunnel", "kind": "tunnel", "name": "Tunnel", "description": "A smugglers' tunnel.", "looks": "A low brick tunnel, dripping.", "hidden": True}},
+        {"link": {"from": "mill", "type": "LEADS_TO", "to": "tunnel", "set": {"minutes": 3}}},
+        {"link": {"from": "bridge", "type": "LEADS_TO", "to": "mill", "set": {"locked": True}}},
+        {"update": {"id": "square", "set": {"map_x": 999}, "remove": ["map_y"]}},
+    ])
+    grew = store.map_data(game)
+    show("the narrator adds a millpond and a hidden tunnel next to the mill, and locks the mill door again", grew)
+    assert grown["refused"] == []
+    pond = [p for p in grew["places"] if p["id"] == "millpond"][0]
+    stored = store.query(game, "world", "MATCH (p:Place {id: 'millpond'}) RETURN p.map_x AS x, p.map_y AS y")["rows"][0]
+    assert not pond["visited"] and pond["parent"] == "brackenford" and (pond["x"], pond["y"]) == (stored["x"], stored["y"]) != (0, 0)
+    assert "tunnel" not in spots(grew)
+    door = [r for r in grew["routes"] if {r["source"], r["target"]} == {"bridge", "mill"}][0]
+    assert door["locked"] is True and door["door"] == "heavy oak door with an iron lock"
+    assert all(spots(grew)[i] == xy for i, xy in spots(walked).items()) and closest(grew) >= store.MAP_GAP
+
+    sample.build("old")
+    db = store.store("old")
+    db.execute("MATCH (:Player)-[v:VISITED]->() DELETE v")
+    db.execute("MATCH (p:Place) REMOVE p.map_x, p.map_y")
+    store.close_game("old")
+    before = (store.SAVES / "old" / "world.rl").read_bytes()
+    store.open_game("old", read_only=True)
+    old = store.map_data("old")
+    store.close_game("old")
+    show("a save from before the map, opened read-only: positions worked out on the fly, nothing written", spots(old))
+    assert (store.SAVES / "old" / "world.rl").read_bytes() == before
+    assert spots(old) == spots(first_map) and [p["id"] for p in old["places"] if p["visited"]] == ["square"]
+
+
 def main():
     generator_checks()
     store.SAVES = Path(tempfile.mkdtemp())
     game = "check"
     sample.build(game)
     print(f"npcs: {store.open_game(game)}")
+    first_map = store.map_data(game)
+    show("the map when the game starts: the start place and its exits", first_map)
+    assert first_map["here"] == "square" and [p["id"] for p in first_map["places"] if p["visited"]] == ["square"]
 
     seen = store.notices(game, "forge")
     show("who notices a quiet action at the forge", seen)
@@ -132,7 +195,7 @@ def main():
     moved = move(game, "forge")
     show("move player square -> forge, one LEADS_TO hop", moved)
     assert moved["moves"] == [{"who": "player", "from": "square", "to": "forge", "minutes": 2, "via": []}]
-    assert moved["changed"]["edges"] == [{"source": "player", "type": "AT", "target": "forge"}]
+    assert moved["changed"]["edges"] == [{"source": "player", "type": "AT", "target": "forge"}, {"source": "player", "type": "VISITED", "target": "forge"}]
     assert moved["changed"]["removed"]["edges"] == [{"source": "player", "type": "AT", "target": "square"}]
     assert player_at(game) == ["forge"]
 
@@ -200,13 +263,14 @@ def main():
         {"link": {"from": "player", "type": "HAS", "to": "mill"}},
         {"link": {"from": "player", "type": "KNOWS", "to": "nobody"}},
         {"unlink": {"from": "player", "type": "AT", "to": "mill"}},
+        {"link": {"from": "player", "type": "VISITED", "to": "isle"}},
         {"update": {"id": "world", "set": {"minute": 0}}},
         {"update": {"id": "tomas", "remove": ["looks"]}},
         {"delete": "tomas"},
         {"teleport": "player"},
     ])
     show("edits that break the schema are refused, each with a reason", refused["refused"])
-    assert refused["applied"] == [] and len(refused["refused"]) == 11
+    assert refused["applied"] == [] and len(refused["refused"]) == 12
     assert refused["changed"] == {"nodes": [], "edges": [], "removed": {"nodes": [], "edges": []}}
 
     refused = store.query(game, "world", "CREATE (:Item {id: 'x'})")
@@ -233,6 +297,7 @@ def main():
     )
     assert any(n["labels"] == ["Self"] for n in mind["nodes"])
 
+    map_checks(game, first_map)
     time_checks(game)
     store.close_game(game)
     print("\nall checks passed")

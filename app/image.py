@@ -10,21 +10,32 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+from app import settings
 from engine import llm, store
 
 DEFAULT_MODEL = "fal-ai/flux/schnell"
+MODELS = [
+    {"id": "fal-ai/flux/schnell", "name": "FLUX schnell", "price": 0.003, "seconds": 3, "note": "painterly, but drops some details of the people"},
+    {"id": "fal-ai/flux-2/klein/4b", "name": "FLUX.2 Klein 4B", "price": 0.005, "seconds": 3, "note": "quick, follows the prompt"},
+    {"id": "fal-ai/z-image/turbo", "name": "Z-Image Turbo", "price": 0.005, "seconds": 4, "note": "follows the people closely, more photographic"},
+    {"id": "fal-ai/flux-2/flash", "name": "FLUX.2 Flash", "price": 0.005, "seconds": 5, "note": "follows the people, painterly"},
+    {"id": "fal-ai/krea-2/turbo", "name": "Krea 2 Turbo", "price": 0.008, "seconds": 4, "note": "the best of the set"},
+]
 RUN_URL = "https://fal.run/"
 PRICING_URL = "https://api.fal.ai/v1/models/pricing?endpoint_id="
 TIMEOUT_SECONDS = 120
 SHAPE = {"image_size": {"width": 1536, "height": 512}, "aspect_ratio": "3:1", "num_images": 1, "output_format": "jpeg"}
-PORTRAIT = {"image_size": {"width": 768, "height": 768}, "aspect_ratio": "1:1", "num_images": 1, "output_format": "jpeg"}
+STILLS = {
+    "portrait": {"image_size": {"width": 768, "height": 768}, "aspect_ratio": "1:1", "num_images": 1, "output_format": "jpeg"},
+    "cover": {"image_size": {"width": 1344, "height": 672}, "aspect_ratio": "2:1", "num_images": 1, "output_format": "jpeg"},
+}
 EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
-FILE = re.compile(r"(\d+(_[a-z0-9_.-]+)?|portrait)\.(jpg|png|webp)")
+FILE = re.compile(r"(\d+(_[a-z0-9_.-]+)?|portrait|cover)\.(jpg|png|webp)")
 
 workers = ThreadPoolExecutor(max_workers=4)
 lock = threading.Lock()
 running = {}
-portraits = {}
+stills = {}
 prices = {}
 
 
@@ -32,9 +43,13 @@ class ImageError(Exception):
     pass
 
 
-def model_id():
+def model_id(chosen=True):
     llm.load_env()
-    return os.environ.get("IMAGE_MODEL") or DEFAULT_MODEL
+    return (chosen and settings.load()["image_model"]) or os.environ.get("IMAGE_MODEL") or DEFAULT_MODEL
+
+
+def enabled():
+    return settings.load()["pictures"]
 
 
 def key():
@@ -147,37 +162,54 @@ def portrait_prompt(art_style, looks):
     return f"Head-and-shoulders portrait, face turned to the viewer, eyes visible, plain dark background, no text. {face}. {art_style}"
 
 
-def portrait_file(game_id):
-    return next((path for path in folder(game_id).glob("portrait.*") if FILE.fullmatch(path.name)), None)
+def cover_prompt(name, about, art_style):
+    return f"Wide establishing view of {name}, a place with no one in the foreground, no text or lettering. {about} {art_style}"
 
 
-def paint_portrait(game_id, prompt):
+def still_file(game_id, kind):
+    return next((path for path in folder(game_id).glob(f"{kind}.*") if FILE.fullmatch(path.name)), None)
+
+
+def paint(game_id, kind, prompt):
     model = model_id()
-    record = {"turn": 0, "model": model, "source": "portrait"}
+    record = {"turn": 0, "model": model, "source": kind}
     try:
-        data, extension, seconds, estimate, image = generate(prompt, model, PORTRAIT)
+        data, extension, seconds, estimate, image = generate(prompt, model, STILLS[kind])
         folder(game_id).mkdir(exist_ok=True)
-        (folder(game_id) / f"portrait.{extension}").write_bytes(data)
-        record |= {"file": f"portrait.{extension}", "seconds": seconds, "cost": estimate, "width": image.get("width"), "height": image.get("height")}
+        (folder(game_id) / f"{kind}.{extension}").write_bytes(data)
+        record |= {"file": f"{kind}.{extension}", "seconds": seconds, "cost": estimate, "width": image.get("width"), "height": image.get("height")}
     except Exception as e:
         record |= {"error": str(e) if isinstance(e, ImageError) else f"{type(e).__name__}: {e}"}
     with lock:
-        portraits[game_id] = "failed" if "error" in record else "ready"
+        stills[game_id, kind] = "failed" if "error" in record else "ready"
     return log(game_id, record)
 
 
-def portrait(game_id, prompt=None):
-    path = portrait_file(game_id)
+def still(game_id, kind, prompt=None):
+    path = still_file(game_id, kind)
     if path:
         return {"status": "ready", "file": path.name}
     with lock:
-        first = bool(prompt) and game_id not in portraits
+        first = bool(prompt) and (game_id, kind) not in stills and enabled()
         if first:
-            portraits[game_id] = "pending"
-        status = portraits.get(game_id, "none")
+            stills[game_id, kind] = "pending"
+        status = stills.get((game_id, kind), "none")
     if first:
-        workers.submit(paint_portrait, game_id, prompt)
+        workers.submit(paint, game_id, kind, prompt)
     return {"status": status, "file": None}
+
+
+def portrait(game_id, prompt=None):
+    return still(game_id, "portrait", prompt)
+
+
+def cover(game_id, prompt=None):
+    return still(game_id, "cover", prompt)
+
+
+def latest(game_id):
+    ready = [r for r in records(game_id) if r.get("source") == "game" and r.get("file") and (folder(game_id) / r["file"]).exists()]
+    return max(ready, key=lambda r: r["turn"])["file"] if ready else None
 
 
 def records(game_id):
@@ -185,6 +217,8 @@ def records(game_id):
 
 
 def start(game_id, turn, prompt):
+    if not enabled():
+        return
     with lock:
         if running.get(game_id) == turn:
             return

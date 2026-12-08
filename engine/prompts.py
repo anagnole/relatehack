@@ -22,6 +22,7 @@ Make the map: about $places places. $levels
 - "door" (optional) on a route says what closes it: "heavy oak door", "iron gate", "trapdoor". "locked": true when it is kept locked right now (a strongroom, a cellar, the house of someone who is out); then "key" is a new id for the key item (made in the next step), or null when nobody has a key. Lock only a few doors.
 - minutes is the walking time: 1 between rooms, a few minutes across a street, longer to the outskirts.
 - Include where people live and sleep (houses, rooms above a shop, a bunkhouse, a loft), not only where they work and meet.
+- If the setting gives the player's situation, include the places it names or needs.
 - Kinds are free words: village, district, street, square, building, room, yard, wilds, dock, ...
 - Give the world a name, a slug (the name in lowercase Latin letters with underscores, for the save folder), a short description, the hour the story starts (0 to 23) and an art_style: one line that fixes the look of every picture in this game, chosen to fit the setting: medium, palette and brushwork only ("painterly oil, muted slate, peat and moss palette, heavy brushwork"), never light or time of day, because the clock moves and the picture adds those.
 
@@ -41,7 +42,7 @@ Keys the map's locked doors need:
 $keys
 
 Add the people, groups and items.
-- Exactly $npcs characters, the people the player will meet. Do not add the player. Each has a name, a description (who they are, what they look like, one memorable detail) and "at", where they are right now: one of the places people can stand in. Descriptions are in the third person and never say you or your: the player is made in a later step, so a tie to them is told from this character's side ("her son is just out of prison").
+- Exactly $npcs characters, the people the player will meet. Do not add the player. Each has a name, a description (who they are, what they look like, one memorable detail) and "at", where they are right now: one of the places people can stand in. Descriptions are in the third person and never say you or your: the player is made in a later step, so a tie to them is told from this character's side ("her son is just out of prison"). If the setting gives the player's situation, make the people and things it names, and put at least one character where the player starts.
 - $groups groups: families, guilds, gangs, crews, councils. "members" are character ids.
 - About $items items: tools, weapons, food, vehicles, valuables, keys, letters. Each is either "at" a place or "held_by" a character, the other one null. Make a few of them matter: something stolen, hidden, promised or wanted by two people. Every key listed above is one of the items, with exactly that id and kind key, held by whoever would carry it (the owner, a keeper) or hidden somewhere. Nobody is shut behind a locked door without its key.
 - Relations tie people, places, items and groups together. Free types in UPPER_SNAKE_CASE: OWNS, WORKS_AT, LIVES_AT, MARRIED_TO, PARENT_OF, KNOWS {as} (between people), KNOWS_ABOUT (someone knows a secret about a thing or place), OWES {amount}, RIVAL_OF, LOVES, SUSPECTS. Not IN, LEADS_TO, AT, HAS, MEMBER_OF or INVOLVED_IN; those come from the fields above. Give every character two relations or more, and plant tension: a debt, a secret, a rivalry, a crime nobody has solved.
@@ -97,7 +98,7 @@ Places people can stand in: $standing
 Events $name took part in, each with what $name knows of it. That is all $name knows of these events; anything else about them is unknown to $name:
 $involved
 
-Other events in the world, each with what every person who took part knows of it. $name was not there and knows nothing of them unless one of those people told them:
+Other events in the world, each with what every person who took part knows of it. $name was not there, so knows of them only what one of those people told $name:
 $others
 
 The player, a newcomer to the story:
@@ -111,7 +112,7 @@ Write:
 - people: everyone $name knows, with "view" (what $name thinks of them, in $name's words) and trust and liking from -1 to 1.
 - memories: 4 to 8, first person, in $name's words.
   One for each event $name took part in, told from their side: set "event" to its id.
-  One or two memories of events they were not at, if word would have reached them: "told_by" is the character who told them, who took part in it, and the memory holds at most what that teller knows of it. Second-hand news can be partial or wrong.
+  One or two memories of the other events above, because in a place this small word gets around: "told_by" is the character who told them, who took part in it, and the memory holds at most what that teller knows of it (often less, or garbled). Pick the tellers $name talks to. Skip this only when there are no other events.
   Tasks, views and memories rest only on what $name knows: never on parts of an event $name was not told and did not see.
   Memories that are not about an event need "days_ago" and "hour"; days_ago can go back years for old memories (two winters ago is about 730).
   importance 1 to 10. "about": ids of the people, places, items and events it involves.
@@ -124,6 +125,26 @@ Write:
  "people": [{"id": "character id", "view": "...", "trust": 0.5, "liking": -0.2}],
  "memories": [{"text": "...", "event": "event id or null", "told_by": "character id or null", "days_ago": null, "hour": null, "importance": 7, "about": ["id"]}],
  "views": {"place or item id": "..."}}"""
+
+INVENT = """Invent a fresh setting for a narrative game, and the player's situation in it.
+
+Ingredients, drawn at random so that every world is different. Follow them; bend one only if it cannot fit the others:
+- Genre: $genre
+- Region, or the cultures it draws on: $region
+- Era: $era
+- Kind of place: $place
+- What sets the story off: $spark
+- Tone: $tone
+$wanted
+setting: one paragraph of 3 to 5 sentences. A specific, named place at a specific moment, small enough to walk across in under an hour (a quarter of a city, a village, a ship, an estate, a station), its people, and 3 or 4 tensions between them that are about to break: debts, secrets, rivalries, a crime, a love affair. All your own: no names, characters or places from books, films, shows or games. Real historical places and periods are fine; famous real people are not characters.
+situation: one or two sentences in the third person. Who the player is (a role in this place, man or woman, and age), where they are right now and why, and what they want, owe or fear. They are caught up in at least one of the tensions.
+
+{"setting": "...", "situation": "..."}"""
+
+INVENT_AROUND = """
+The player asked for this situation. Keep it word for word as situation, build the setting around it, and use the ingredients only where it leaves things open:
+$situation
+"""
 
 PLAYER = """Setting: $setting
 World: $world
@@ -142,7 +163,7 @@ Events:
 $events
 
 Make the player character, id "player". Keep to the facts above: where things and people are, who holds what.
-- If the setting says who the player is, use that. Otherwise give them a role that fits the setting.
+- If the setting says who the player is or gives the player's situation, follow it exactly: who they are, where they start, what they are doing and why, using the matching places and people above. Otherwise give them a role that fits the setting.
 - A name, a description in the third person (who they are and what they look like, saying plainly man, woman, boy or girl and their age; the setting may already say), the role, a reason to be here today, and "at": where they start, one of the places people can stand in where at least one of the people above is right now, so the first scene has someone in it, never behind a locked door, and close to trouble.
 - 1 to 3 items they carry.
 - If this world has money and its people carry some (see their props), give the player money too, in "props" under the same property name and in the same currency (coins: 12).

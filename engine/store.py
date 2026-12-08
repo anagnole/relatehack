@@ -1,3 +1,4 @@
+import math
 import re
 from pathlib import Path
 
@@ -10,6 +11,10 @@ LABELS = {"Place", "Character", "Item", "Group", "Event"}
 NEEDS_LOOKS = {"Place", "Character", "Item"}
 DELETABLE = {"Item", "Group"}
 KEPT = {"id", "name", "description", "looks"}
+MAP_KEYS = {"map_x", "map_y"}
+ENGINE_TYPES = {"VISITED"}
+MAP_UNIT = 100
+MAP_GAP = 90
 ENDS = {
     "AT": ({"Character", "Item", "Event"}, {"Place"}),
     "HAS": ({"Character"}, {"Item"}),
@@ -30,6 +35,7 @@ Fixed part, the engine and the app rely on it:
 - (Character|Item|Event)-[:AT]->(Place): where it is, one place each. A carried item has HAS instead of AT.
 - (Character)-[:HAS]->(Item), (Character)-[:MEMBER_OF]->(Group).
 - (Character)-[:INVOLVED_IN {role}]->(Event): who took part in it; role is did, saw or heard.
+- (Player)-[:VISITED {first, last}]->(Place): places the player has been to, with the world minutes of the first and latest arrival. map_x and map_y on a Place are its spot on the player's map. The engine keeps both; never edit them.
 Free part: any other relationship between existing nodes, in UPPER_SNAKE_CASE (OWNS, WORKS_AT, MARRIED_TO, KNOWS {as}, OWES {amount}); reuse the types in use before inventing one. Any properties; health, money and the like are plain properties (wounded: true, coins: 12).
 Rules the engine enforces: a character moves only along LEADS_TO routes, otherwise the move is refused. A locked route lets through only someone who holds its key; anyone else needs it unlocked first (link the route again with set {locked: false}: unlocked, picked, forced, opened from the other side). Time is the narrator's estimate; a route's minutes are walking time, a guide."""
 
@@ -70,6 +76,30 @@ HEARD = (
     "WHERE NOT c:Player RETURN DISTINCT c.id AS id ORDER BY id"
 )
 TYPES_IN_USE = "MATCH ()-[r]->() RETURN type(r) AS type, count(*) AS n ORDER BY n DESC, type"
+WHERE_PLAYER = (
+    "MATCH (w:World), (me:Player)-[:AT]->(here:Place) OPTIONAL MATCH (me)-[v:VISITED]->(p:Place) "
+    "RETURN w.minute AS minute, me.id AS me, here.id AS here, "
+    "[x IN collect({id: p.id, first: v.first}) WHERE x.id IS NOT NULL] AS visited"
+)
+VISIT = (
+    "MATCH (me:Player), (p:Place {id: $place}) MERGE (me)-[v:VISITED]->(p) "
+    "ON CREATE SET v.first = $minute, v.last = $minute"
+)
+ARRIVE = f"{VISIT} ON MATCH SET v.last = $minute"
+MAP_EXITS = (
+    "MATCH (a:Place)-[r:LEADS_TO]-(b:Place) WHERE a.id IN $ids "
+    "AND (b.id IN $ids OR NOT (coalesce(r.hidden, false) OR coalesce(b.hidden, false))) "
+    "RETURN a.id AS a, b.id AS b, r.minutes AS minutes, r.door AS door, coalesce(r.locked, false) AS locked"
+)
+MAP_PLACES = (
+    "MATCH (p:Place) WHERE p.id IN $ids OPTIONAL MATCH (p)-[:IN]->(up:Place) "
+    "RETURN p.id AS id, p.name AS name, p.kind AS kind, p.map_x AS x, p.map_y AS y, collect(up.id)[0] AS parent"
+)
+MAP_AREAS = (
+    "MATCH (p:Place)-[:IN*]->(up:Place) WHERE p.id IN $ids WITH DISTINCT up OPTIONAL MATCH (up)-[:IN]->(top:Place) "
+    "RETURN up.id AS id, up.name AS name, up.kind AS kind, collect(top.id)[0] AS parent ORDER BY id"
+)
+SET_POSITIONS = "UNWIND $rows AS r MATCH (p:Place {id: r.id}) SET p.map_x = r.x, p.map_y = r.y"
 NODES = "MATCH (n) RETURN coalesce(n.id, elementId(n)) AS id, labels(n) AS labels, properties(n) AS props"
 EDGES = (
     "MATCH (a)-[r]->(b) RETURN coalesce(a.id, elementId(a)) AS source, "
@@ -112,7 +142,7 @@ def open_game(game_id, create=False, read_only=False):
 
 
 def close_game(game_id):
-    for key in [k for k in _open if k[0] == game_id]:
+    for key in [k for k in list(_open) if k[0] == game_id]:
         _open.pop(key).close()
 
 
@@ -187,7 +217,7 @@ def _type(kind):
 
 def _create(db, body, changed, moves):
     label = body.get("label")
-    props = {k: v for k, v in body.items() if k != "label" and v is not None}
+    props = {k: v for k, v in body.items() if k != "label" and k not in MAP_KEYS and v is not None}
     if label not in LABELS:
         raise Refused(f"label must be one of {', '.join(sorted(LABELS))}")
     node_id = props.get("id")
@@ -205,8 +235,8 @@ def _create(db, body, changed, moves):
 def _update(db, body, changed, moves):
     node = _existing(db, body.get("id"))
     sets = body.get("set") or {}
-    removes = [*(body.get("remove") or []), *(k for k, v in sets.items() if v is None)]
-    sets = _flat({k: v for k, v in sets.items() if v is not None})
+    removes = [k for k in [*(body.get("remove") or []), *(k for k, v in sets.items() if v is None)] if k not in MAP_KEYS]
+    sets = _flat({k: v for k, v in sets.items() if v is not None and k not in MAP_KEYS})
     if "id" in sets or KEPT & set(removes):
         raise Refused(f"id cannot change, and {', '.join(sorted(KEPT))} cannot be removed")
     if body["id"] == "world" and "minute" in [*sets, *removes]:
@@ -218,6 +248,8 @@ def _update(db, body, changed, moves):
 
 def _ends(db, body):
     a, b, kind = body.get("from"), body.get("to"), _type(body.get("type"))
+    if kind in ENGINE_TYPES:
+        raise Refused(f"the engine records {kind} by itself")
     source, target = _existing(db, a), _existing(db, b)
     if a == b:
         raise Refused(f"{kind} from {a} to itself")
@@ -301,7 +333,106 @@ def apply_edits(game_id, edits, changed=None):
             result["refused"].append({"edit": edit, "reason": f"the store refused it: {e}"})
         else:
             result["applied"].append(edit)
+    _on_map(db, result["moves"], changed)
     return result
+
+
+def _visit(db, cypher, me, place, minute, changed):
+    cursor = db.execute(cypher, {"place": place, "minute": minute})
+    cursor.data()
+    if cursor.stats["relationships_created"]:
+        changed["edges"].append({"source": me, "type": "VISITED", "target": place})
+
+
+def _on_map(db, moves, changed):
+    rows = db.execute(WHERE_PLAYER).data()
+    if not rows:
+        return
+    me, minute = rows[0]["me"], rows[0]["minute"]
+    for move in (m for m in moves if m["who"] == me):
+        for stop in [*move["via"], {"place": move["to"], "after": move["minutes"]}]:
+            _visit(db, ARRIVE, me, stop["place"], minute + stop["after"], changed)
+        minute += move["minutes"]
+    _visit(db, VISIT, me, rows[0]["here"], rows[0]["minute"], changed)
+    new = _map(db)[1]
+    if new:
+        db.execute(SET_POSITIONS, {"rows": [{"id": i, "x": x, "y": y} for i, (x, y) in new.items()]})
+
+
+def place_on_map(game_id):
+    _on_map(store(game_id), [], {"nodes": [], "edges": [], "removed": {"nodes": [], "edges": []}})
+
+
+def map_data(game_id):
+    return _map(store(game_id))[0]
+
+
+def _map(db):
+    rows = db.execute(WHERE_PLAYER).data()
+    if not rows:
+        return {"here": None, "places": [], "areas": [], "routes": []}, {}
+    first = {v["id"]: v["first"] for v in rows[0]["visited"]}
+    first.setdefault(rows[0]["here"], rows[0]["minute"])
+    routes = {}
+    for r in db.execute(MAP_EXITS, {"ids": list(first)}).data():
+        key = tuple(sorted((r["a"], r["b"])))
+        routes.setdefault(key, {"source": r["a"], "target": r["b"], "minutes": r["minutes"], "door": r["door"], "locked": r["locked"]})
+    ids = sorted(set(first) | {i for key in routes for i in key})
+    places = {p["id"]: p for p in plain(db.execute(MAP_PLACES, {"ids": ids}).data())}
+    new = _layout(places, list(routes.values()), first)
+    for i, (x, y) in new.items():
+        places[i]["x"], places[i]["y"] = x, y
+    listed = sorted(places.values(), key=lambda p: (p["id"] not in first, first.get(p["id"]) or 0, p["id"]))
+    data = {
+        "here": rows[0]["here"],
+        "places": [{**p, "visited": p["id"] in first} for p in listed],
+        "areas": plain(db.execute(MAP_AREAS, {"ids": ids}).data()),
+        "routes": list(routes.values()),
+    }
+    return data, new
+
+
+def _walk(minutes):
+    return minutes if isinstance(minutes, (int, float)) and not isinstance(minutes, bool) and minutes > 0 else 1
+
+
+def _layout(places, routes, first):
+    placed = {i: (p["x"], p["y"]) for i, p in places.items() if p["x"] is not None and p["y"] is not None}
+    near = {i: [] for i in places}
+    for r in routes:
+        near[r["source"]].append((_walk(r["minutes"]), r["target"]))
+        near[r["target"]].append((_walk(r["minutes"]), r["source"]))
+    todo = sorted((i for i in places if i not in placed), key=lambda i: (i not in first, first.get(i) or 0, i))
+    new = {}
+    while todo:
+        place = next((i for i in todo if any(a in placed for _, a in near[i])), todo[0])
+        todo.remove(place)
+        anchors = sorted((m, a) for m, a in near[place] if a in placed)
+        if anchors:
+            minutes, anchor = anchors[0]
+            new[place] = _spot(placed, anchor, minutes, [placed[n] for _, n in near[anchor] if n in placed])
+        else:
+            new[place] = _spot(placed, next(iter(placed)), 1, []) if placed else (0, 0)
+        placed[place] = new[place]
+    return new
+
+
+def _spot(placed, anchor, minutes, around):
+    ax, ay = placed[anchor]
+    taken = [math.atan2(y - ay, x - ax) for x, y in around]
+
+    def spread(k):
+        return min((abs((k * math.pi / 8 - t + math.pi) % (2 * math.pi) - math.pi) for t in taken), default=0)
+
+    reach = MAP_UNIT * math.sqrt(min(minutes, 16))
+    angles = sorted(range(16), key=lambda k: (-spread(k), k))
+    for grow in (1, 1.5, 2, 3, 4):
+        for k in angles:
+            x = round(ax + reach * grow * math.cos(k * math.pi / 8))
+            y = round(ay + reach * grow * math.sin(k * math.pi / 8))
+            if all(math.hypot(x - px, y - py) >= MAP_GAP for px, py in placed.values()):
+                return x, y
+    return x, y
 
 
 def route(db, a, b, keys=()):

@@ -1,5 +1,6 @@
 import argparse
 import json
+import random
 import re
 import shutil
 import sys
@@ -736,18 +737,100 @@ def free_id(name):
     base = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
     base = re.sub(r"[^a-z0-9]+", "_", base).strip("_")[:40] or "game"
     game_id, n = base, 2
-    while (store.SAVES / game_id).exists():
-        game_id, n = f"{base}_{n}", n + 1
-    return game_id
+    store.SAVES.mkdir(parents=True, exist_ok=True)
+    while True:
+        try:
+            (store.SAVES / game_id).mkdir()
+            return game_id
+        except FileExistsError:
+            game_id, n = f"{base}_{n}", n + 1
 
 
-def new_game(setting, size="small", npc_count=4, timings=None):
+GENRES = [
+    ("historical", None), ("historical", None), ("historical", None), ("present day", "today"), ("present day", "today"),
+    ("near future", "the {near}s"), ("far future, on another world or among the stars", "the year {far}"),
+    ("fantasy, in an invented world of its own", "its own age"), ("fantasy, in an invented world of its own", "its own age"),
+    ("alternate history: one thing in the past went differently", None),
+]
+ERAS = [
+    "the Bronze Age", "classical antiquity", "late antiquity", "the early Middle Ages", "the high Middle Ages", "the 1300s and 1400s",
+    "the 1500s", "the 1600s", "the 1700s", "the early 1800s", "the late 1800s", "1900 to 1920", "the 1920s and 1930s", "the 1940s",
+    "the 1950s and 1960s", "the 1970s and 1980s",
+]
+REGIONS = [
+    "Scandinavia", "the British Isles", "France and the Low Countries", "Iberia", "Italy", "the Balkans and Greece", "Central Europe",
+    "Russia and the steppe", "Anatolia and the Levant", "Persia and Central Asia", "Arabia and the Red Sea", "Egypt and the Nile",
+    "North Africa and the Sahara", "West Africa", "East Africa and the Swahili coast", "Southern Africa", "India", "Southeast Asia",
+    "China", "Korea", "Japan", "the Pacific islands", "Australia and New Zealand", "Canada and Alaska", "the United States",
+    "Mexico and Central America", "the Caribbean", "the Andes", "Brazil and the Amazon", "Patagonia and the far south",
+]
+PLACE_KINDS = [
+    "a port town", "a mountain pass and its waystation", "a small island", "a market town", "a monastery or temple", "a mining camp",
+    "a palace or great house", "a long-distance train", "a ship at sea", "a desert oasis", "a frontier fort", "one quarter of a big city",
+    "a college or academy", "a festival or fair", "a hospital", "a travelling circus", "a vineyard or plantation estate",
+    "a remote research base", "a border crossing", "a river delta village", "a fishing village", "a hotel", "a factory town",
+    "a caravan stop",
+]
+SPARKS = [
+    "a death nobody can explain", "a debt falling due", "a wedding that half the town opposes", "a storm that cuts the place off",
+    "an election or a succession", "a theft from someone powerful", "a stranger arriving with news", "a strike or a revolt brewing",
+    "a missing child", "a trial or an inquiry", "an epidemic or a quarantine", "a flood or a drought", "a treasure or a find",
+    "a betrayal coming to light", "a rivalry between two families", "a forbidden love affair", "smuggling under the authorities' noses",
+    "an inheritance fight", "a prophecy or an omen", "a con in progress", "an invasion or a siege on the horizon",
+    "an inspection that everyone dreads", "a fire", "a contest with a great prize",
+]
+TONES = [
+    "a tense thriller", "a dry comedy", "gothic and eerie", "warm on the surface, with dark secrets", "noir", "swashbuckling adventure",
+    "a slow-burning tragedy", "a puzzle mystery", "a satire of the powerful",
+]
+STEPS = ["Drawing the map", "Placing people and things", "Writing the past", "Choosing who you are", "Filling the minds", "Describing looks"]
+
+
+def check_invented(wanted):
+    def check(data):
+        setting, situation = str(data.get("setting") or "").strip(), str(data.get("situation") or "").strip()
+        if len(setting) < 80:
+            raise Bad("setting must be a paragraph of 3 to 5 sentences")
+        if not wanted and len(situation) < 30:
+            raise Bad("situation must say who the player is, where they are and why")
+        return setting, wanted or situation
+    return check
+
+
+def invent(situation, timings):
+    genre, era = random.choice(GENRES)
+    picks = {
+        "genre": genre, "era": (era or random.choice(ERAS)).format(near=random.randrange(2030, 2100, 10), far=random.randrange(2300, 5000, 100)),
+        "region": random.choice(REGIONS), "place": random.choice(PLACE_KINDS), "spark": random.choice(SPARKS), "tone": random.choice(TONES),
+    }
+    print(f"  ingredients: {'; '.join(picks.values())}", flush=True)
+    prompt = fill(prompts.INVENT, **picks, wanted=fill(prompts.INVENT_AROUND, situation=situation) if situation else "")
+    return ask("0 setting", prompt, check_invented(situation), timings)
+
+
+def new_game(setting=None, situation=None, size="small", npc_count=4, progress=None, timings=None):
+    setting, situation = (setting or "").strip() or None, (situation or "").strip() or None
+    if size not in SIZES:
+        raise ValueError(f"size is one of {', '.join(SIZES)}")
+    npc_count = 4 if npc_count is None else int(npc_count)
     if npc_count < 1:
         raise ValueError("a game needs one NPC at least")
     timings = [] if timings is None else timings
+    steps = STEPS if setting else ["Inventing a setting", *STEPS]
+
+    def step(label):
+        if progress:
+            progress(label, steps.index(label) if label in steps else len(steps), len(steps))
+
+    if not setting:
+        step("Inventing a setting")
+        setting, situation = invent(situation, timings)
+        print(f"  setting: {setting}\n  situation: {situation}", flush=True)
+    told = f"{setting}\nThe player's situation: {situation}" if situation else setting
     places = SIZES[size]
     w = {"setting": setting, "characters": {}, "groups": {}, "items": {}, "events": {}, "relations": [], "player": None, "knows": {}}
-    w.update(ask("1 places", fill(prompts.PLACES, setting=setting, places=places, levels=prompts.LEVELS[size]), check_places(places), timings))
+    step("Drawing the map")
+    w.update(ask("1 places", fill(prompts.PLACES, setting=told, places=places, levels=prompts.LEVELS[size]), check_places(places), timings))
     game_id = free_id(w.pop("slug"))
     world = f"{w['name']}. {w['description']}"
     background, pending = ThreadPoolExecutor(max_workers=6), []
@@ -767,29 +850,33 @@ def new_game(setting, size="small", npc_count=4, timings=None):
             pending.append(background.submit(looks_job, f"looks {what} {n // LOOKS_BATCH + 1}", prompt, chunk))
 
     try:
+        (store.SAVES / game_id / "building").touch()
         db = store.store(game_id, "world", create=True)
         write_places(db, w)
         looks_for("places", [(p["id"], place_row(w, p), p["description"]) for p in w["places"].values()])
         now = clock(w["minute"])
         day, time_of_day = START_DAY, now.split(", ")[1]
+        step("Placing people and things")
         prompt = fill(
-            prompts.PEOPLE, setting=setting, world=world, places=place_lines(w), standing=", ".join(w["standing"]), keys=key_lines(w),
+            prompts.PEOPLE, setting=told, world=world, places=place_lines(w), standing=", ".join(w["standing"]), keys=key_lines(w),
             npcs=npc_count, groups=max(2, npc_count // 2), items=places // 2 + 2 * npc_count,
         )
         w.update(ask("2 people", prompt, check_people(w, npc_count), timings))
         write_people(db, w)
         looks_for("people and items", [(x["id"], row(x), x["description"]) for row, xs in ((person_row, w["characters"]), (item_row, w["items"])) for x in xs.values()])
         events = min(10, max(5, npc_count + places // 10))
+        step("Writing the past")
         prompt = fill(
-            prompts.EVENTS, setting=setting, world=world, day=day, time=time_of_day, past=PAST_DAYS, events=events,
+            prompts.EVENTS, setting=told, world=world, day=day, time=time_of_day, past=PAST_DAYS, events=events,
             places=place_lines(w), people=people_lines(w), groups=group_lines(w) or "none",
             items=item_lines(w), relations=relation_lines(w["relations"]),
         )
         w["events"] = ask("3 events", prompt, check_events(w, events), timings)
         write_events(db, w)
         types = sorted({r["type"] for r in w["relations"]})
+        step("Choosing who you are")
         prompt = fill(
-            prompts.PLAYER, setting=setting, world=world, day=day, time=time_of_day, standing=", ".join(w["standing"]),
+            prompts.PLAYER, setting=told, world=world, day=day, time=time_of_day, standing=", ".join(w["standing"]),
             locked=", ".join(sorted(set(w["standing"]) - open_area(w))) or "none",
             people=people_lines(w), items=item_lines(w), events=event_lines(w, w["events"].values()), types=", ".join(types) or "none",
         )
@@ -809,10 +896,12 @@ def new_game(setting, size="small", npc_count=4, timings=None):
             )
             return ask(f"5 mind {npc}", prompt, check_mind(w, npc), timings)
 
+        step("Filling the minds")
         start = time.time()
         with ThreadPoolExecutor(max_workers=len(w["characters"])) as pool:
             minds = dict(zip(w["characters"], pool.map(mind_of, w["characters"])))
         timings.append({"stage": "5 minds, all", "seconds": time.time() - start, "tries": None, "tokens": None, "errors": []})
+        step("Describing looks")
         start, found = time.time(), {}
         for job in pending:
             found.update(job.result())
@@ -822,6 +911,7 @@ def new_game(setting, size="small", npc_count=4, timings=None):
             write_mind(store.store(game_id, f"npc:{npc}", create=True), w, npc, mind)
         write_tellings(game_id, w, minds)
         db.execute("UNWIND $rows AS r MATCH (n {id: r.id}) SET n.looks = r.looks", {"rows": [{"id": i, "looks": text} for i, text in found.items()]})
+        store.place_on_map(game_id)
     except BaseException:
         background.shutdown(wait=False, cancel_futures=True)
         store.close_game(game_id)
@@ -829,6 +919,8 @@ def new_game(setting, size="small", npc_count=4, timings=None):
         raise
     background.shutdown()
     store.close_game(game_id)
+    (store.SAVES / game_id / "building").unlink(missing_ok=True)
+    step("Ready")
     return game_id
 
 
@@ -941,14 +1033,18 @@ def print_timings(timings):
 
 def main():
     parser = argparse.ArgumentParser(description="Generate a new game world into saves/<game_id>/")
-    parser.add_argument("setting", help='e.g. "a Viking village" or "a suspended Chicago cop in a modern city"')
+    parser.add_argument("setting", nargs="?", help='e.g. "a Viking village"; leave out for a random world')
+    parser.add_argument("--situation", help='the player\'s situation, e.g. "a getaway driver just out of prison, owing the port boss"')
     parser.add_argument("--size", choices=SIZES, default="small")
     parser.add_argument("--npcs", type=int, default=4, help="1 or more")
     args = parser.parse_args()
     timings = []
     print(f"generating {args.size} world, {args.npcs} NPCs, model {llm.describe()}")
     try:
-        game_id = new_game(args.setting, args.size, args.npcs, timings)
+        game_id = new_game(
+            args.setting, args.situation, args.size, args.npcs, timings=timings,
+            progress=lambda label, done, total: print(f"[{done}/{total}] {label}", flush=True),
+        )
     except (Bad, ValueError, llm.LLMError) as e:
         print_timings(timings)
         sys.exit(f"\nfailed: {e}")

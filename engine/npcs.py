@@ -8,7 +8,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 
 import relate
 
-from engine import llm, store
+from engine import llm, narrator, store
 from engine.generate import clock
 from engine.narrator import ask_json, fill, now, slug
 
@@ -243,6 +243,73 @@ Ids they know: $known
 $first
 
 $second"""
+
+
+STANCE = {
+    "easy": (
+        "\n\nHow you treat the player (this game is set to easy): lean agreeable and trusting toward them. Go along with what they say or ask "
+        "most of the time, believe them unless it plainly clashes with what you know, help when you reasonably can, and warm to them quickly. "
+        "You stay yourself, nothing you do breaks the world's rules, and you keep the secrets that matter to you unless the player persuades you.",
+        "\n\nThis game is set to easy: people here lean agreeable and trusting toward the player. They go along with what the player says or asks "
+        "most of the time, believe the player, help when they reasonably can and warm to the player quickly, while staying themselves, keeping to "
+        "the world's rules and keeping the secrets that matter to them unless the player persuades them.",
+    ),
+    "hard": (
+        "\n\nHow you treat the player (this game is set to hard): lean suspicious and self-interested toward them. Trust them slowly, want "
+        "something in return, lie or hold back when it suits you, act against them when they stand in your way, and be quick to tell others what "
+        "they said or did. You stay yourself, and nothing you do breaks the world's rules.",
+        "\n\nThis game is set to hard: people here lean suspicious and self-interested toward the player. They trust the player slowly, want "
+        "something in return, lie or hold back when it suits them, act against the player when the player stands in their way, and are quick to "
+        "tell each other what the player said or did, while staying themselves and keeping to the world's rules.",
+    ),
+}
+
+
+def stance(difficulty, own=True):
+    pair = STANCE.get(str(difficulty or "").lower())
+    return pair[0 if own else 1] if pair else ""
+
+
+def tongue(language, scene=False):
+    name = str(language or "").strip()
+    if name.lower() in ("", "english", "en"):
+        return ""
+    if scene:
+        return (
+            f"\n\nLanguage: the player reads this story in {name}. Write says and does in {name}, with place names translated into {name}. "
+            "Keep people's names exactly as they are written here, and ids, JSON keys and summary in English."
+        )
+    return (
+        f"\n\nLanguage: the player reads this story in {name}. Write says, does and label in {name}, with place names translated into {name}. "
+        "Keep people's names exactly as they are written here, and ids, JSON keys and everything else in English."
+    )
+
+
+def glossary(language, text):
+    if not tongue(language):
+        return ""
+    known = {x: y for x, y in narrator.place_glossary(language).items() if x and x in text}
+    return f" Use these names for places: {json.dumps(known, ensure_ascii=False)}." if known else ""
+
+
+MEASURE = {
+    "short": (
+        "\n\nLength: the player reads this on a small screen. says is one short sentence at most, does a few words in one short sentence, "
+        "and label at most four words.",
+        "\n\nLength: the player reads this on a small screen. 2 to 4 lines in all; each says is one short sentence at most and each does a few words.",
+    ),
+    "rich": (
+        "\n\nLength: the player likes a fuller story. says may run to four or five sentences when you have that much to say, and does to two "
+        "sentences, still only what you would really say and do.",
+        "\n\nLength: the player likes a fuller story. Up to 10 lines in all; says may run to a few sentences and does to two, "
+        "still only what each would really say and do.",
+    ),
+}
+
+
+def measure(length, scene=False):
+    pair = MEASURE.get(str(length or "").strip().lower())
+    return pair[1 if scene else 0] if pair else ""
 
 
 class Owner:
@@ -697,7 +764,7 @@ def event_line(event, role):
     return f"You took part in this, just now: {told}" if role == "did" else f"You saw this happen here, just now: {told}"
 
 
-def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=None):
+def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=None, difficulty="normal", language="English", length="normal"):
     try:
         senses, c, event = owner.call(prepare, game_id, npc, role, event, minute)
         me = c["self"]
@@ -713,7 +780,7 @@ def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=
         system = fill(
             REACT_SYSTEM, name=me["name"], id=npc, setting=c["setting"], personality=me.get("personality") or "",
             voice=me.get("voice") or "", schema=store.MIND_SCHEMA,
-        )
+        ) + stance(difficulty) + tongue(language) + measure(length)
         user = fill(
             REACT_USER, time=now(minute), event=happening,
             senses=json.dumps({k: senses[k] for k in ("place", "within", "people", "items", "exits", "you")}, indent=1),
@@ -721,6 +788,7 @@ def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=
             memories=memory_lines(c["about"]), recent=memory_lines(c["recent"]), known="; ".join(c["known"]),
             lately="; ".join(me.get("lately") or []) or "nothing yet", label_rule=label_rule,
         )
+        system += glossary(language, user)
         answer = think(owner, game_id, npc, [{"role": "system", "content": system}, {"role": "user", "content": user}], trace)
         world = owner.call(store.apply_edits, game_id, listed(answer.get("world")), changed)
         if str(answer.get("does") or "").strip():
@@ -751,7 +819,8 @@ def reflect(owner, game_id, job, trace):
         me = c["self"]
         refused = f"What you tried that did not happen: {'; '.join(job['refused'])}" if job.get("refused") else ""
         answer = ask_json(
-            fill(REFLECT_SYSTEM, name=me["name"], id=npc, setting=c["setting"], personality=me.get("personality") or "", voice=me.get("voice") or ""),
+            fill(REFLECT_SYSTEM, name=me["name"], id=npc, setting=c["setting"], personality=me.get("personality") or "", voice=me.get("voice") or "")
+            + stance(job.get("difficulty")),
             fill(
                 REFLECT_USER, time=now(job["minute"]), event=job["happening"], says=job["says"] or "nothing", does=job["does"] or "nothing",
                 refused=refused, routine=json.dumps(c["routine"]), tasks=json.dumps(c["tasks"]), people=json.dumps(c["people"]),
@@ -784,7 +853,7 @@ def overhear(game_id, reaction, positions, event, minute):
     return hearers
 
 
-def react(game_id, noticed, event, changed=None, trace=None):
+def react(game_id, noticed, event, changed=None, trace=None, difficulty="normal", language="English", length="normal"):
     trace = [] if trace is None else trace
     noticed = {npc: role for npc, role in (noticed or {}).items() if has_mind(game_id, npc)} if event else {}
     pending = load_pending(game_id)
@@ -800,15 +869,15 @@ def react(game_id, noticed, event, changed=None, trace=None):
         event = {**event, "place_name": next((p["place_name"] for p in positions.values() if p["place"] == event["place"]), event["place"])}
     owner = Owner()
     tasks = [
-        lambda npc=npc, role=role: react_one(owner, game_id, npc, role, event, minute, changed, trace, purposes.get(npc))
+        lambda npc=npc, role=role: react_one(owner, game_id, npc, role, event, minute, changed, trace, purposes.get(npc), difficulty, language, length)
         for npc, role in noticed.items()
     ]
     reactions = [r for r in owner.run(tasks) if r]
     for r in reactions:
         r["heard_by"] = overhear(game_id, r, positions, event, minute)
-    jobs = [{k: r[k] for k in ("id", "says", "does", "about", "refused", "happening", "concerned")} | {"minute": minute} for r in reactions]
+    jobs = [{k: r[k] for k in ("id", "says", "does", "about", "refused", "happening", "concerned")} | {"minute": minute, "difficulty": difficulty} for r in reactions]
     save_pending(game_id, reflect=pending["reflect"] + jobs)
-    log(game_id, {"kind": "reactions", "minute": minute, "time": now(minute), "event": event and event["id"], "reactions": reactions})
+    log(game_id, {"kind": "reactions", "minute": minute, "time": now(minute), "event": event and event["id"], "difficulty": difficulty, "reactions": reactions})
     return [{k: r[k] for k in ("id", "name", "label", "role", "says", "to", "does", "named", "refused")} for r in reactions]
 
 
@@ -891,21 +960,22 @@ def settle(game_id, m, scene, minute, changed=None):
     }
 
 
-def meet(owner, game_id, m, minute, setting, trace, changed=None):
+def meet(owner, game_id, m, minute, setting, trace, changed=None, difficulty="normal", language="English", length="normal"):
     a, b = m["from"], m["with"]
     try:
         (first, known_a), (second, known_b) = owner.call(lambda: [person(game_id, a, b), person(game_id, b, a)])
         m["people"] = [first, second]
         place = m["place_name"] = owner.call(lambda: rows(store.store(game_id), store.NODE, id=m["place"])[0]["props"]["name"])
-        scene = ask_json(
-            fill(MEETING_SYSTEM, setting=setting),
-            fill(
-                MEETING_USER, time=now(minute), place=place, opener=f"{first['name']} started it. {m['purpose']}",
-                known="; ".join(dict.fromkeys(known_a + known_b)), first=json.dumps(first, indent=1), second=json.dumps(second, indent=1),
-            ),
-            trace, f"meeting {a} {b}", effort="low",
+        user = fill(
+            MEETING_USER, time=now(minute), place=place, opener=f"{first['name']} started it. {m['purpose']}",
+            known="; ".join(dict.fromkeys(known_a + known_b)), first=json.dumps(first, indent=1), second=json.dumps(second, indent=1),
         )
-        return owner.call(settle, game_id, m, scene, minute, changed)
+        system = fill(MEETING_SYSTEM, setting=setting) + stance(difficulty, own=False) + tongue(language, scene=True) + glossary(language, user)
+        scene = ask_json(system + measure(length, scene=True), user, trace, f"meeting {a} {b}", effort="low")
+        settled = owner.call(settle, game_id, m, scene, minute, changed)
+        for job in settled["reflect"]:
+            job["difficulty"] = difficulty
+        return settled
     except llm.LLMError as e:
         return {"from": a, "with": b, "error": str(e)}
 
@@ -931,13 +1001,13 @@ def pick(meetings, npcs, positions, cap, chosen=None, minute=None):
     return chosen, noted
 
 
-def meanwhile(game_id, minutes, reacted):
+def meanwhile(game_id, minutes, reacted, difficulty="normal", language="English", length="normal"):
     store.open_game(game_id)
     try:
         owner, trace = Owner(), []
         jobs = load_pending(game_id)["reflect"]
         tasks = [lambda j=j: reflect(owner, game_id, j, trace) for j in jobs]
-        results = owner.run(tasks + [lambda: run_meanwhile(game_id, minutes, set(reacted or []), owner=owner)])
+        results = owner.run(tasks + [lambda: run_meanwhile(game_id, minutes, set(reacted or []), owner=owner, difficulty=difficulty, language=language, length=length)])
         entry = results[-1] or {}
         later = [job for scene in entry.get("meetings", []) for job in scene.pop("reflect", [])]
         save_pending(game_id, approaches=entry.get("waiting", []), reflect=later)
@@ -952,14 +1022,14 @@ def seconds(trace, word=""):
     return [{"step": t["step"], "seconds": t["seconds"], "tokens": t.get("tokens")} for t in trace if "seconds" in t and word in t["step"]]
 
 
-def approach(owner, game_id, m, minute, trace):
-    said = react_one(owner, game_id, m["from"], "approach", None, minute, None, trace, m["purpose"])
+def approach(owner, game_id, m, minute, trace, difficulty="normal", language="English", length="normal"):
+    said = react_one(owner, game_id, m["from"], "approach", None, minute, None, trace, m["purpose"], difficulty, language, length)
     if not said:
         return None
     positions = owner.call(lambda: {r["id"]: r for r in rows(store.store(game_id), POSITIONS)})
     said["heard_by"] = owner.call(overhear, game_id, said, positions, None, minute)
     said["place"] = positions.get(m["from"], {}).get("place")
-    job = {k: said[k] for k in ("id", "says", "does", "about", "refused", "happening", "concerned")} | {"minute": minute}
+    job = {k: said[k] for k in ("id", "says", "does", "about", "refused", "happening", "concerned")} | {"minute": minute, "difficulty": difficulty}
     said["reflected"] = reflect(owner, game_id, job, trace)
     return said
 
@@ -974,7 +1044,7 @@ def player_doing(game_id, since):
     return " / ".join(told) or "nothing of note"
 
 
-def run_meanwhile(game_id, minutes, reacted, owner=None):
+def run_meanwhile(game_id, minutes, reacted, owner=None, difficulty="normal", language="English", length="normal"):
     call = owner.call if owner else lambda fn, *args: fn(*args)
     w = call(lambda: rows(store.store(game_id), WORLD)[0])
     end = w["minute"]
@@ -984,7 +1054,14 @@ def run_meanwhile(game_id, minutes, reacted, owner=None):
         return None
     size = max(MEANWHILE_STEP, -(-(end - last) // MEANWHILE_STEPS))
     marks = list(range(last + size, end, size)) + [end]
-    return meanwhile_steps(game_id, w, last, marks, reacted, **({"owner": owner} if owner else {}))
+    extra = {"owner": owner} if owner else {}
+    if stance(difficulty):
+        extra["difficulty"] = difficulty
+    if tongue(language):
+        extra["language"] = language
+    if measure(length):
+        extra["length"] = length
+    return meanwhile_steps(game_id, w, last, marks, reacted, **extra)
 
 
 def plan_inputs(game_id, w, last, marks, reacted):
@@ -1036,7 +1113,7 @@ def apply_steps(game_id, plan, npcs, marks, cap):
     return done, refused, chosen, noted
 
 
-def solo_inputs(game_id, w, last, marks, npcs):
+def solo_inputs(game_id, w, last, marks, npcs, difficulty="normal"):
     world, end = store.store(game_id), marks[-1]
     positions = {r["id"]: r for r in rows(world, POSITIONS)}
     player = positions.get("player", {"place": "nowhere", "name": "the player"})
@@ -1056,7 +1133,7 @@ def solo_inputs(game_id, w, last, marks, npcs):
         known = {r["id"] for r in rows(mind_of(game_id, npc), KNOWN)}
         mine = [i for i in items if not i["hidden"] or i["held_by"] == npc or i["id"] in known]
         prompts[npc] = (
-            fill(SOLO_SYSTEM, name=me["name"], id=npc, setting=w["setting"]),
+            fill(SOLO_SYSTEM, name=me["name"], id=npc, setting=w["setting"]) + stance(difficulty),
             fill(
                 SOLO_USER, me=json.dumps(me, indent=1), **common, player_name=me["calls_the_player"],
                 doing=doing if knows_name(game_id, npc) else mask(doing, player["name"]),
@@ -1121,26 +1198,29 @@ def finish_meanwhile(game_id, entry):
     log(game_id, entry)
 
 
-def meanwhile_steps(game_id, w, last, marks, reacted, owner=None):
+def meanwhile_steps(game_id, w, last, marks, reacted, owner=None, difficulty="normal", language="English", length="normal"):
     owner, trace = owner or Owner(), []
     inputs = owner.call(plan_inputs, game_id, w, last, marks, reacted)
     entry, npcs = inputs["entry"], inputs["npcs"]
+    entry["difficulty"] = difficulty
     try:
         if npcs:
             cap = MAX_MEETINGS + len(marks) - 1
             if MEANWHILE_MODE == "solo":
-                prompts = owner.call(solo_inputs, game_id, w, last, marks, npcs)
+                prompts = owner.call(solo_inputs, game_id, w, last, marks, npcs, difficulty)
                 plans = dict(zip(npcs, owner.spread([lambda n=n: solo_plan(n, prompts[n], trace) for n in npcs])))
                 done, refused, chosen, noted = owner.call(apply_solo, game_id, plans, npcs, marks, cap)
                 plan = {"summary": {n: mapping(plans[n]).get("summary") or mapping(plans[n]).get("error") for n in npcs}}
             else:
-                plan = ask_json(fill(MEANWHILE_SYSTEM, setting=w["setting"], max=cap), inputs["user"], trace, "meanwhile", effort="low")
+                plan = ask_json(
+                    fill(MEANWHILE_SYSTEM, setting=w["setting"], max=cap) + stance(difficulty, own=False), inputs["user"], trace, "meanwhile", effort="low"
+                )
                 done, refused, chosen, noted = owner.call(apply_steps, game_id, plan, npcs, marks, cap)
             played = [m for m in chosen if m["with"] != "player"]
             approaches = [m for m in chosen if m["with"] == "player"]
             results = owner.spread(
-                [lambda m=m: meet(owner, game_id, m, m["minute"], w["setting"], trace) for m in played]
-                + [lambda m=m: approach(owner, game_id, m, m["minute"], trace) for m in approaches]
+                [lambda m=m: meet(owner, game_id, m, m["minute"], w["setting"], trace, difficulty=difficulty, language=language, length=length) for m in played]
+                + [lambda m=m: approach(owner, game_id, m, m["minute"], trace, difficulty, language, length) for m in approaches]
             )
             scenes, spoken = results[: len(played)], results[len(played) :]
             witnessed = [(m, s) for m, s in zip(played, scenes) if m["here"] and "exchange" in s]

@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22%3E%3Crect x=%221%22 y=%221%22 width=%228%22 height=%228%22 fill=%22%23f2b84b%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,600;1,400&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Handjet:wght@300..700&display=swap" rel="stylesheet">
 <style>
   :root {
     color-scheme: dark;
@@ -22,41 +22,121 @@
     --wall: #3a2533;
     --floor: #4e3328;
     --alarm: #ff9f8c;
-    --font: "Pixelify Sans", system-ui, sans-serif;
-    --read: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif;
+    --font: "Handjet", system-ui, sans-serif;
+    --read: var(--font);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
+  html { font-size-adjust: 0.5; }
   body { background: var(--page); color: var(--text); font: 400 18px/1.45 var(--font); }
-  button, input { font: inherit; color: inherit; border-radius: 0; }
+  button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; border-radius: 0; }
+  body { letter-spacing: 0.05em; }
+  h1, h2, h3, b, .button, .tag { letter-spacing: 0.03em; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   a { color: var(--text); }
   a:hover { color: var(--accent); }
   [hidden] { display: none !important; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   html, .story, .side, .labels, .info { scrollbar-color: var(--border) transparent; }
   .story, .side, .labels, .info { scrollbar-width: thin; }
-  .story, .strip, form.act input, .side p, .inventory span, .worlds header p, .world .about, .world .copies, .empty, .info, .canvas .note, .legend { font-family: var(--read); }
-  .story { font-size: 19px; line-height: 1.6; }
+  .story, .strip, form.act input, .side p, .inventory span, .pitch, .choice small, .card-body p, .games, .sheet p, .sheet small, .sheet textarea, .sheet select, .sheet input, .stages, .empty, .info, .canvas .note, .legend { font-family: var(--read); }
+  .story { font-size: 19px; line-height: 1.75; letter-spacing: 0.06em; }
   .side p { font-size: 16px; line-height: 1.5; }
-  .world .about, .worlds header p { font-size: 18px; line-height: 1.55; }
   .node text, .edge-label { font-family: var(--read); }
   .button { font: inherit; color: var(--page); background: var(--accent); border: 0; padding: 6px 18px; min-height: 44px; cursor: pointer; }
   .button:disabled { opacity: 0.6; cursor: wait; }
   .link { background: none; border: 0; padding: 0; color: var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .strip { margin: 0; padding: 7px 20px; background: var(--strip); color: var(--accent); text-align: center; min-height: calc(1.45em + 14px); }
 
-  .worlds { min-height: 100%; }
-  .worlds header { padding: 56px 20px 36px; background: var(--wall); border-bottom: 18px solid var(--floor); }
-  .worlds header div { max-width: 52rem; margin: 0 auto; }
-  .worlds h1 { font: 600 44px/1.1 var(--font); margin: 0 0 10px; color: var(--accent); }
-  .worlds header p { margin: 0; color: var(--soft); max-width: 40rem; }
-  .worlds .list { max-width: 52rem; margin: 0 auto; padding: 24px 20px 48px; }
-  .world { background: var(--panel); border: 2px solid var(--border); padding: 18px 20px; margin: 0 0 16px; }
-  .world h2 { font: 600 24px/1.25 var(--font); margin: 0; }
-  .world .about { color: var(--soft); margin: 6px 0 14px; max-width: 42rem; }
-  .world .copies { list-style: none; margin: 14px 0 0; padding: 12px 0 0; border-top: 2px solid var(--empty); }
-  .world .copies li { color: var(--soft); padding: 3px 0; }
-  .world .copies a { color: var(--text); }
+  .menu { position: relative; isolation: isolate; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 40px 20px; overflow: hidden; background: var(--page); }
+  .web { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+  .web line { stroke: var(--border); stroke-width: 1.5; opacity: 0.5; }
+  .web rect { fill: var(--soft); opacity: 0.4; }
+  .web rect.lit { fill: var(--accent); opacity: 0.75; animation: glow 7s ease-in-out infinite alternate; }
+  .web g { animation: drift 70s ease-in-out infinite alternate; }
+  @keyframes drift { to { transform: translate(28px, -18px); } }
+  @keyframes glow { to { opacity: 0.25; } }
+  .title { width: min(100%, 34rem); text-align: center; }
+  .title .kicker { margin: 0 0 10px; font: 600 15px/1.2 var(--font); color: var(--soft); letter-spacing: 0.08em; text-transform: uppercase; }
+  .title h1 { margin: 0 0 14px; font: 600 clamp(38px, 6vw, 64px)/1.05 var(--font); color: var(--accent); text-shadow: 4px 4px 0 var(--strip); }
+  .title .pitch { margin: 0 auto 32px; max-width: 30rem; font-size: 18px; line-height: 1.5; }
+  .choices { display: flex; flex-direction: column; gap: 12px; }
+  .choice { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 20px 12px 46px; background: rgba(44, 32, 64, 0.94); border: 2px solid var(--border); box-shadow: 4px 4px 0 var(--strip); color: var(--text); text-decoration: none; text-align: left; }
+  .choice b { font: 600 26px/1.2 var(--font); }
+  .choice small { color: var(--soft); font-size: 15px; }
+  .choice::before { content: ">"; position: absolute; left: 20px; top: 12px; font: 600 26px/1.2 var(--font); color: var(--accent); opacity: 0; transform: translateX(-6px); transition: opacity 0.15s, transform 0.15s; }
+  .choice:hover, .choice:focus-visible { border-color: var(--accent); outline: none; color: var(--text); }
+  .choice:hover b, .choice:focus-visible b { color: var(--accent); }
+  .choice:hover::before, .choice:focus-visible::before { opacity: 1; transform: none; }
+  .resume { margin: 22px 0 0; color: var(--soft); font-family: var(--read); }
+  .resume a { color: var(--accent); }
+
+  .top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 20px; padding: 10px 20px; background: var(--page); border-bottom: 2px solid var(--border); }
+  .top h1 { flex: 1; margin: 0; font: 600 26px/1.2 var(--font); color: var(--accent); }
+  a.button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+  a.button:hover { color: var(--page); }
+  .cards { max-width: 1680px; margin: 0 auto; padding: 24px 20px 48px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 24px; align-items: start; }
+  .card-world { display: flex; flex-direction: column; background: var(--panel); border: 2px solid var(--border); box-shadow: 6px 6px 0 var(--strip); }
+  .cover { position: relative; aspect-ratio: 2 / 1; overflow: hidden; background: linear-gradient(var(--wall) 0 64%, var(--floor) 64%); border-bottom: 2px solid var(--border); }
+  .cover img { width: 100%; height: 100%; object-fit: cover; display: block; animation: appear 0.6s ease-out; }
+  .cover h2 { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 32px 16px 10px; font: 600 28px/1.15 var(--font); background: linear-gradient(transparent, rgba(18, 12, 26, 0.92)); text-shadow: 2px 2px 0 var(--strip); }
+  .cover .painting { position: absolute; top: 10px; right: 12px; font-size: 14px; color: var(--soft); }
+  .card-world.plain h2 { margin: 0; padding: 14px 16px 0; font: 600 24px/1.2 var(--font); }
+  .card-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; }
+  .card-body p { margin: 0; }
+  .card-body .setting { color: var(--accent); font-size: 15px; }
+  .card-body .about { font-size: 16px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .facts li { padding: 5px 8px; border: 2px solid var(--border); color: var(--soft); font: 600 13px/1 var(--font); }
+  .card-body .start { font-size: 20px; }
+  .games { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 2px solid var(--empty); }
+  .games h3 { margin: 0 0 2px; font: 600 15px/1.2 var(--font); color: var(--soft); }
+  .game { display: flex; align-items: center; gap: 10px; padding: 5px; background: var(--page); border: 2px solid transparent; color: var(--text); text-decoration: none; }
+  .game:hover, .game:focus-visible { border-color: var(--accent); outline: none; color: var(--text); }
+  .game .thumb { flex: 0 0 96px; height: 32px; background: var(--strip) center / cover; border: 1px solid var(--border); }
+  .game .meta { flex: 1; min-width: 0; font-size: 14px; color: var(--soft); }
+  .game .meta b { color: var(--text); font-weight: 400; }
+  .game .go { padding: 6px 9px; background: var(--accent); color: var(--page); font: 600 14px/1 var(--font); }
+  .games .more { align-self: flex-start; font-size: 14px; color: var(--soft); }
+
+  .sheet { max-width: 46rem; margin: 28px auto 48px; padding: 0 20px; }
+  .sheet h2 { margin: 0 0 12px; font: 600 20px/1.2 var(--font); color: var(--soft); }
+  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; margin: 0 0 22px; padding: 0; border: 0; }
+  .option { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: var(--panel); border: 2px solid var(--border); box-shadow: 4px 4px 0 var(--strip); cursor: pointer; }
+  .option input { position: absolute; opacity: 0; pointer-events: none; }
+  .option b { font: 600 24px/1.2 var(--font); }
+  .option small { color: var(--soft); font-size: 15px; line-height: 1.4; }
+  .option:has(input:checked) { border-color: var(--accent); background: #3a2b55; }
+  .option:has(input:checked) b { color: var(--accent); }
+  .option:has(input:checked) b::before { content: "> "; }
+  .option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .field { display: flex; flex-direction: column; gap: 6px; margin: 0 0 16px; color: var(--soft); font-size: 16px; }
+  .field textarea, .field select, .field input { width: 100%; padding: 8px 12px; background: var(--panel); border: 2px solid var(--border); color: var(--text); font-size: 17px; }
+  .field textarea { min-height: 84px; resize: vertical; line-height: 1.45; }
+  .field textarea:focus-visible, .field select:focus-visible, .field input:focus-visible { outline: none; border-color: var(--accent); }
+  .field textarea::placeholder { color: var(--soft); opacity: 0.6; }
+  .pair { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+  .button.big { width: 100%; min-height: 54px; font-size: 22px; }
+  .sheet .note { color: var(--soft); font-size: 15px; margin: 0 0 16px; }
+  .sheet .error { color: var(--alarm); margin: 0 0 16px; }
+  .prefs h2 { margin-top: 30px; }
+  .prefs .note { margin: 0 0 4px; }
+  .models .option b { font-size: 19px; }
+  .models[disabled] { opacity: 0.45; }
+  .saved { color: var(--soft); font-size: 15px; }
+  .play.nopictures .frame { display: none; }
+  .building h2 { margin: 0 0 16px; font-size: 28px; color: var(--accent); }
+  .track { height: 26px; padding: 3px; background: var(--strip); border: 2px solid var(--border); }
+  .fill { height: 100%; width: 0; background: repeating-linear-gradient(90deg, var(--accent) 0 14px, #c98d28 14px 16px); transition: width 0.9s linear; }
+  .now { margin: 14px 0 12px; font: 600 22px/1.3 var(--font); }
+  .stages { display: grid; gap: 6px; margin: 0 0 16px; padding: 0; list-style: none; }
+  .stages li { position: relative; padding-left: 28px; color: var(--soft); font-size: 16px; }
+  .stages li::before { content: ""; position: absolute; left: 4px; top: 5px; width: 12px; height: 12px; border: 2px solid var(--border); }
+  .stages li.done { color: var(--text); }
+  .stages li.done::before { background: var(--accent); border-color: var(--accent); }
+  .stages li.current { color: var(--accent); }
+  .stages li.current::before { border-color: var(--accent); animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { background: var(--accent); } }
   .empty { color: var(--soft); }
 
   .play { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
@@ -82,7 +162,34 @@
 
   .below { flex: 1 0 290px; min-height: 0; display: flex; gap: 20px; padding: 12px 20px 14px; }
   .log { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+  .reading { flex: 1; min-height: 0; display: flex; gap: 16px; }
   .story { flex: 1; overflow-y: auto; min-height: 0; padding-right: 6px; }
+  .minimap { position: relative; flex: 0 0 clamp(170px, 17vw, 320px); display: flex; padding: 0; background: var(--strip); border: 2px solid var(--border); cursor: pointer; overflow: hidden; }
+  .minimap:hover, .minimap:focus-visible { border-color: var(--accent); outline: none; }
+  .minimap svg { flex: 1; width: 100%; height: 100%; display: block; }
+  .minimap .open { position: absolute; top: 4px; right: 6px; color: var(--soft); font: 600 13px/1.2 var(--font); pointer-events: none; }
+  .minimap:hover .open { color: var(--accent); }
+  .atlas { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .route { stroke: var(--border); stroke-width: 3; vector-effect: non-scaling-stroke; }
+  .route.seen { stroke-dasharray: 5 5; }
+  .route.locked { stroke: var(--alarm); }
+  .door { stroke: var(--soft); stroke-width: 4; vector-effect: non-scaling-stroke; }
+  .door.locked { stroke: var(--alarm); }
+  .minutes { fill: var(--soft); font-family: var(--read); }
+  .area, .route, .door, .minutes, .ring { pointer-events: none; }
+  .area rect { fill: rgba(216, 201, 230, 0.035); stroke: var(--empty); stroke-width: 2; stroke-dasharray: 2 5; vector-effect: non-scaling-stroke; }
+  .area text { fill: var(--soft); font-family: var(--font); opacity: 0.8; }
+  .place rect { fill: var(--panel); stroke: var(--soft); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .place.unseen rect { fill: var(--page); stroke: var(--soft); stroke-dasharray: 3 3; opacity: 0.8; }
+  .place.here rect { fill: var(--accent); stroke: var(--text); }
+  .place text { fill: var(--text); font-family: var(--read); paint-order: stroke; stroke: var(--strip); stroke-width: 4px; stroke-linejoin: round; }
+  .place.unseen text { fill: var(--soft); }
+  .place.here text { fill: var(--accent); font-weight: 700; }
+  .ring { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center; animation: pulse 1.8s ease-out infinite; }
+  @keyframes pulse { from { opacity: 0.9; transform: scale(0.8); } to { opacity: 0; transform: scale(1.9); } }
+  .atlas .place { cursor: pointer; outline: none; }
+  .atlas .place:hover rect:not(.hit), .atlas .place:focus-visible rect:not(.hit) { stroke: var(--accent); stroke-width: 3; }
+  .place rect.hit { fill: transparent; stroke: none; }
   .turn { margin: 0 0 20px; max-width: 46rem; }
   .said { color: var(--accent); margin: 0 0 6px; }
   .said::before { content: "> "; }
@@ -185,11 +292,6 @@
     body { font-size: 16px; }
     .story { font-size: 17px; }
     .side p { font-size: 15px; }
-    .world .about, .worlds header p { font-size: 16px; }
-    .worlds header { padding: 36px 16px 20px; }
-    .worlds h1 { font-size: 32px; }
-    .worlds .list { padding: 20px 16px 40px; }
-    .world { padding: 14px 16px; }
     .scene { height: auto; }
     .bar { padding: 8px 16px; gap: 4px 14px; }
     .bar h1 { flex-basis: 100%; order: -1; font-size: 18px; }
@@ -208,34 +310,121 @@
     .pack { order: -1; }
     .where { order: 1; }
     .inventory { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 104px; grid-template-rows: 52px; overflow-x: auto; overflow-y: hidden; max-height: none; }
-    .play.graphing .graph { height: 75vh; height: 75dvh; flex: 0 0 auto; }
+    .play.graphing .graph, .play.graphing .atlas { height: 75vh; height: 75dvh; flex: 0 0 auto; }
+    .reading { flex-direction: column; }
+    .minimap { flex: 0 0 170px; }
+    .top { padding: 8px 16px; gap: 14px; }
+    .top h1 { font-size: 22px; }
+    .cards { padding: 16px 16px 40px; gap: 18px; }
+    .pair { grid-template-columns: 1fr; gap: 0; }
+    .choice b { font-size: 22px; }
+    .game .thumb { flex-basis: 60px; height: 20px; }
+    .web { opacity: 0.45; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .turn.fresh .told { animation: none; }
+    .turn.fresh .told, .ring, .stages li.current::before, .cover img, .web g, .web rect.lit { animation: none; }
   }
 </style>
 </head>
 <body>
 
-<section class="worlds" id="worlds" hidden>
-  <header>
-    <div>
-      <h1>Choose a world</h1>
-      <p>Each world is a graph of places, people and things, and every person in it keeps their own graph of what they have seen and heard. A new game plays on a copy, so the world stays as it was.</p>
+<section class="menu" id="home" hidden>
+  <svg class="web" id="web" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+  <div class="title">
+    <p class="kicker">A Relate graph adventure</p>
+    <h1>Everything is connected</h1>
+    <p class="pitch">Each world is a graph of places, people and things, and every person in it keeps a graph of their own: what they saw, what they were told, and whom they trust.</p>
+    <nav class="choices" aria-label="Menu">
+      <a class="choice" href="#/new"><b>New world</b><small>Let the game invent one, or describe your own</small></a>
+      <a class="choice" href="#/load"><b>Load worlds</b><small>Start a world again, or continue a game</small></a>
+      <a class="choice" href="#/settings"><b>Settings</b><small id="home-difficulty">Difficulty</small></a>
+    </nav>
+    <p class="resume" id="resume" hidden></p>
+  </div>
+</section>
+
+<section id="load" hidden>
+  <header class="top"><a href="#">Menu</a><h1>Load worlds</h1><a class="button" href="#/new">New world</a></header>
+  <div class="cards" id="world-list"></div>
+</section>
+
+<section id="new" hidden>
+  <header class="top"><a href="#">Menu</a><h1>New world</h1></header>
+  <form class="sheet" id="new-form">
+    <fieldset class="options">
+      <label class="option"><input type="radio" name="mode" value="random" checked><b>Random</b><small>The game invents a world and who you are in it.</small></label>
+      <label class="option"><input type="radio" name="mode" value="describe"><b>Describe</b><small>Write the world you want and the situation you are in.</small></label>
+    </fieldset>
+    <div id="describe" hidden>
+      <label class="field">The world<textarea id="setting" rows="3" maxlength="1000" placeholder="a lighthouse island cut off by an autumn gale, 1890s"></textarea></label>
+      <label class="field">Your situation<textarea id="situation" rows="3" maxlength="1000" placeholder="you are the relief keeper's daughter, rowed out to find out why the light went dark"></textarea></label>
+      <p class="note">Either one can stay empty; the game fills in the rest.</p>
     </div>
-  </header>
-  <p class="strip">Pick a world, then type whatever you want to do.</p>
-  <div class="list" id="world-list"></div>
+    <div class="pair">
+      <label class="field">Size<select id="size">
+        <option value="small" selected>Small: 10 places, about a minute and a half to build</option>
+        <option value="medium">Medium: 25 places, about two minutes</option>
+        <option value="large">Large: 50 places, about three minutes</option>
+      </select></label>
+      <label class="field">Characters<input id="npcs" type="number" min="1" max="12" value="4" inputmode="numeric"></label>
+    </div>
+    <p class="error" id="new-error" hidden></p>
+    <button class="button big" id="build">Build the world</button>
+  </form>
+  <div class="sheet building" id="building" hidden>
+    <h2 id="build-title">Building your world</h2>
+    <div class="track"><div class="fill" id="build-fill"></div></div>
+    <p class="now" id="build-now">Starting</p>
+    <ol class="stages" id="stages"></ol>
+    <p class="note" id="build-time"></p>
+    <p class="error" id="build-error" hidden></p>
+    <a class="button" id="build-back" href="#/new" hidden>Try again</a>
+  </div>
+</section>
+
+<section id="settings" hidden>
+  <header class="top"><a href="#">Menu</a><h1>Settings</h1><span class="saved" id="settings-note" aria-live="polite"></span></header>
+  <div class="sheet prefs" id="prefs">
+    <p class="note">One setting for every game, used from your next turn.</p>
+    <h2>Difficulty</h2>
+    <fieldset class="options" id="levels">
+      <label class="option"><input type="radio" name="difficulty" value="easy"><b>Easy</b><small>People go along with you most of the time, and plans tend to work. Routes, locks and time still hold.</small></label>
+      <label class="option"><input type="radio" name="difficulty" value="normal"><b>Normal</b><small>People act by their own character, and a plan works when it makes sense.</small></label>
+      <label class="option"><input type="radio" name="difficulty" value="hard"><b>Hard</b><small>People are wary and look after themselves, plans are judged strictly, and consequences bite.</small></label>
+    </fieldset>
+    <h2>Story language</h2>
+    <label class="field">The narration and everyone's lines come out in this language. Pictures are not affected.
+      <input id="language" list="languages" maxlength="40" autocomplete="off" placeholder="English"></label>
+    <datalist id="languages"><option value="English"></option><option value="Greek"></option><option value="Spanish"></option><option value="French"></option><option value="German"></option><option value="Italian"></option></datalist>
+    <h2>Narration length</h2>
+    <fieldset class="options">
+      <label class="option"><input type="radio" name="length" value="short"><b>Short</b><small>A sentence or two each turn.</small></label>
+      <label class="option"><input type="radio" name="length" value="normal"><b>Normal</b><small>A short paragraph, as it has been.</small></label>
+      <label class="option"><input type="radio" name="length" value="rich"><b>Rich</b><small>Fuller prose, more of the scene around you.</small></label>
+    </fieldset>
+    <h2>Pictures</h2>
+    <fieldset class="options">
+      <label class="option"><input type="radio" name="pictures" value="true"><b>On</b><small>A painted picture after every turn, your portrait, and a cover for each world.</small></label>
+      <label class="option"><input type="radio" name="pictures" value="false"><b>Off</b><small>No pictures and no image calls at all.</small></label>
+    </fieldset>
+    <fieldset class="options models" id="models"></fieldset>
+    <h2>Characters' minds</h2>
+    <fieldset class="options">
+      <label class="option"><input type="radio" name="minds" value="true"><b>Show</b><small>The graph view offers each character's mind: what they saw, heard and believe.</small></label>
+      <label class="option"><input type="radio" name="minds" value="false"><b>Hide</b><small>Only the world's graph, so their secrets stay secret.</small></label>
+    </fieldset>
+  </div>
 </section>
 
 <section class="play" id="play" hidden>
   <div class="scene" id="scene">
     <header class="bar">
-      <a href="#">Worlds</a>
+      <a href="#">Menu</a>
       <h1 id="world-name"></h1>
       <span class="paint" id="paint" hidden></span>
       <span class="time" id="time"></span>
-      <button class="button view" id="view" type="button" aria-pressed="false" title="See the world's graph and every person's mind">Graph</button>
+      <button class="button view" id="map-view" type="button" aria-pressed="false" title="The places you have been and the ways out you have seen" hidden>Map</button>
+      <button class="button" id="view" type="button" aria-pressed="false" title="See the world's graph and every person's mind">Graph</button>
     </header>
     <div class="frame"><img id="shot" alt="" hidden></div>
     <div class="labels" id="labels" aria-label="Here"></div>
@@ -243,7 +432,14 @@
   <p class="strip" id="strip"></p>
   <div class="below">
     <main class="log">
-      <div class="story" id="story" aria-live="polite"></div>
+      <div class="reading" id="reading">
+        <div class="story" id="story" aria-live="polite"></div>
+        <button class="minimap" id="minimap" type="button" aria-label="Open the map" hidden><svg id="mini" aria-hidden="true"></svg><span class="open">Map</span></button>
+      </div>
+      <div class="atlas" id="atlas" hidden>
+        <div class="canvas"><svg id="map-svg" role="img" aria-label="Map"></svg></div>
+        <div class="legend" id="map-legend"></div>
+      </div>
       <div class="graph" id="graph" hidden>
         <nav id="targets" aria-label="Whose graph"></nav>
         <div class="canvas" id="canvas">
@@ -295,35 +491,245 @@ function hint(text) {
   $("strip").textContent = text || HINT;
 }
 
-async function showWorlds() {
-  $("play").hidden = true;
-  $("worlds").hidden = false;
-  document.title = "Choose a world";
+const SCREENS = ["home", "load", "new", "settings", "play"];
+function screen(name) {
+  SCREENS.forEach(id => $(id).hidden = id !== name);
+  scrollTo(0, 0);
+}
+
+const LEVELS = { easy: "Easy", normal: "Normal", hard: "Hard" };
+function ago(at) {
+  const s = Date.now() / 1000 - at;
+  if (s < 90) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} minutes ago`;
+  if (s < 5400) return "an hour ago";
+  if (s < 86400) return `${Math.round(s / 3600)} hours ago`;
+  if (s < 172800) return "yesterday";
+  return `${Math.round(s / 86400)} days ago`;
+}
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const image = (id, file) => `/api/games/${id}/images/${file}`;
+
+async function showHome() {
+  screen("home");
+  document.title = "Everything is connected";
+  if (!$("web").childElementCount) drawWeb();
+  $("web").setAttribute("preserveAspectRatio", wide.matches ? "xMidYMid slice" : "xMinYMid slice");
+  loadPrefs().then(p => $("home-difficulty").textContent = p.difficulty ? summary(p) : "Difficulty, language, pictures");
+  let games;
+  try { games = await api("/games"); } catch { return; }
+  const last = games.filter(g => g.turns && g.played_at).sort((a, b) => b.played_at - a.played_at)[0];
+  $("resume").hidden = !last;
+  if (last) $("resume").replaceChildren("or ", el("a", { href: "#" + last.id }, `continue ${last.name}`), ` (${plural(last.turns, "turn")}, ${ago(last.played_at)})`);
+}
+
+function drawWeb() {
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const points = [];
+  while (points.length < 26) {
+    const x = 40 + random() * 1520, y = 40 + random() * 920;
+    const clear = !(x > 470 && x < 1130 && y > 120 && y < 880);
+    if (clear && points.every(p => Math.hypot(p.x - x, p.y - y) > 120)) points.push({ x, y });
+  }
+  const lines = [];
+  points.forEach((p, i) => points.map((q, j) => [j, Math.hypot(p.x - q.x, p.y - q.y)]).filter(([j, d]) => j > i && d < 290)
+    .sort((a, b) => a[1] - b[1]).slice(0, 2).forEach(([j]) => lines.push(svg("line", { x1: p.x, y1: p.y, x2: points[j].x, y2: points[j].y }))));
+  $("web").replaceChildren(svg("g", {}, ...lines, ...points.map((p, i) => svg("rect", { x: p.x - 4, y: p.y - 4, width: 8, height: 8, class: i % 7 === 3 ? "lit" : "" }))));
+}
+
+function gamesList(games, title, named) {
+  if (!games.length) return null;
+  const sorted = [...games].sort((a, b) => (b.played_at || 0) - (a.played_at || 0));
+  const row = g => el("a", { class: "game", href: "#" + g.id, title: g.id },
+    el("span", { class: "thumb", style: g.scene ? `background-image: url("${image(g.id, g.scene)}")` : "" }),
+    el("span", { class: "meta" }, el("b", {}, named ? `${g.name}, ` : "", plural(g.turns, "turn")), ` · ${g.time}`, g.played_at ? ` · ${ago(g.played_at)}` : ""),
+    el("span", { class: "go" }, "Continue"));
+  const box = el("div", { class: "games" }, el("h3", {}, title), ...sorted.slice(0, 3).map(row));
+  if (sorted.length > 3) {
+    const more = el("button", { class: "link more", type: "button" }, `${sorted.length - 3} more`);
+    more.onclick = () => more.replaceWith(...sorted.slice(3).map(row));
+    box.append(more);
+  }
+  return box;
+}
+
+function worldCard(world, games) {
+  const start = el("button", { class: "button start", type: "button" }, "Start a new game");
+  start.onclick = async () => {
+    start.disabled = true;
+    start.textContent = "Copying the world…";
+    try { location.hash = (await api("/games", { from: world.id })).game; }
+    catch (e) { start.disabled = false; start.textContent = `Could not start: ${e.message}`; }
+  };
+  const cover = el("div", { class: "cover", "data-cover": world.id },
+    world.cover?.file ? el("img", { src: image(world.id, world.cover.file), alt: "" }) : null,
+    world.cover?.status === "pending" ? el("span", { class: "painting" }, "painting the cover…") : null,
+    el("h2", {}, world.name));
+  const setting = world.setting && world.setting !== world.description ? el("p", { class: "setting" }, capital(world.setting)) : null;
+  return el("article", { class: "card-world" }, cover, el("div", { class: "card-body" }, setting,
+    el("p", { class: "about", title: world.description || "" }, world.description || ""),
+    el("ul", { class: "facts" }, el("li", {}, plural(world.places, "place")), el("li", {}, plural(world.people, "character")), el("li", {}, `starts ${world.time}`)),
+    start, gamesList(games, "Games in progress")));
+}
+
+let coverWatch = 0;
+async function watchCovers(ids) {
+  const mine = ++coverWatch;
+  for (let n = 0; n < 40 && ids.length && mine === coverWatch && !$("load").hidden; n++) {
+    await new Promise(done => setTimeout(done, 2000));
+    const answers = await Promise.all(ids.map(id => api(`/games/${id}/cover`).catch(() => ({ status: "failed" }))));
+    ids = ids.filter((id, k) => {
+      const box = document.querySelector(`[data-cover="${id}"]`), a = answers[k];
+      if (a.status === "pending") return true;
+      box?.querySelector(".painting")?.remove();
+      if (a.file && box) box.prepend(el("img", { src: image(id, a.file), alt: "" }));
+      return false;
+    });
+  }
+}
+
+async function showLoad() {
+  screen("load");
+  document.title = "Load worlds";
   const list = $("world-list");
   list.replaceChildren(el("p", { class: "empty" }, "Reading the saves…"));
   let games;
   try { games = await api("/games"); }
   catch (e) { return list.replaceChildren(el("p", { class: "empty" }, `Could not read the saves: ${e.message}. Is the server running?`)); }
-  const played = copies => copies.length ? el("ul", { class: "copies" }, ...copies.map(c => el("li", {},
-    el("a", { href: "#" + c.id }, `Continue ${c.id}`),
-    `, ${c.turns} ${c.turns === 1 ? "turn" : "turns"} played, ${c.time}`))) : null;
   const worlds = games.filter(g => !g.from && !g.turns);
+  const progress = world => games.filter(g => g.from === world.id);
+  const recent = world => Math.max(0, ...progress(world).map(g => g.played_at || 0));
+  worlds.sort((a, b) => recent(b) - recent(a) || a.name.localeCompare(b.name));
   const orphans = games.filter(g => !g.from && g.turns);
-  list.replaceChildren(...worlds.map(world => {
-    const start = el("button", { class: "button", type: "button" }, "Start a new game");
-    start.onclick = async () => {
-      start.disabled = true;
-      start.textContent = "Copying the world…";
-      try { location.hash = (await api("/games", { from: world.id })).game; }
-      catch (e) { start.textContent = `Could not start: ${e.message}`; }
-    };
-    return el("article", { class: "world" },
-      el("h2", {}, world.name),
-      el("p", { class: "about" }, world.description),
-      start,
-      played(games.filter(g => g.from === world.id)));
-  }), orphans.length ? el("article", { class: "world" }, el("h2", {}, "Other games in progress"), played(orphans)) : "");
+  if (!worlds.length && !orphans.length) return list.replaceChildren(el("p", { class: "empty" }, "No worlds yet. ", el("a", { href: "#/new" }, "Build one"), "."));
+  list.replaceChildren(...worlds.map(w => worldCard(w, progress(w))),
+    orphans.length ? el("article", { class: "card-world plain" }, el("h2", {}, "Other games in progress"), el("div", { class: "card-body" }, gamesList(orphans, "Their worlds are not on this list", true))) : null);
+  watchCovers(worlds.filter(w => w.cover?.status === "pending").map(w => w.id));
 }
+
+const FORM = "new-world";
+function describing() { return document.querySelector('input[name="mode"]:checked').value === "describe"; }
+document.querySelectorAll('input[name="mode"]').forEach(r => r.onchange = () => { $("describe").hidden = !describing(); });
+
+function showNew() {
+  screen("new");
+  document.title = "New world";
+  $("new-form").hidden = false;
+  $("building").hidden = true;
+  const saved = JSON.parse(sessionStorage.getItem(FORM) || "{}");
+  if (saved.mode) document.querySelector(`input[name="mode"][value="${saved.mode}"]`).checked = true;
+  for (const k of ["setting", "situation", "size", "npcs"]) if (saved[k] != null) $(k).value = saved[k];
+  $("describe").hidden = !describing();
+  $("new-error").hidden = true;
+  $("build").disabled = false;
+}
+
+$("new-form").onsubmit = async event => {
+  event.preventDefault();
+  const form = { mode: describing() ? "describe" : "random", setting: $("setting").value.trim(), situation: $("situation").value.trim(), size: $("size").value, npcs: Number($("npcs").value) || 4 };
+  sessionStorage.setItem(FORM, JSON.stringify(form));
+  $("build").disabled = true;
+  try {
+    const job = await api("/worlds", { size: form.size, npcs: form.npcs, ...(form.mode === "describe" ? { setting: form.setting, situation: form.situation } : {}) });
+    location.hash = "/build/" + job.job;
+  } catch (e) {
+    $("new-error").hidden = false;
+    $("new-error").textContent = e.message;
+    $("build").disabled = false;
+  }
+};
+
+const STAGES = ["Inventing a setting", "Drawing the map", "Placing people and things", "Writing the past", "Choosing who you are", "Filling the minds", "Describing looks"];
+const WEIGHTS = { "Inventing a setting": 6, "Drawing the map": 24, "Placing people and things": 24, "Writing the past": 21, "Choosing who you are": 8, "Filling the minds": 16, "Describing looks": 1 };
+const EXPECTED = { small: 85, medium: 125, large: 165 };
+
+async function showBuild(job) {
+  screen("new");
+  document.title = "Building a world";
+  $("new-form").hidden = true;
+  $("building").hidden = false;
+  $("build-error").hidden = $("build-back").hidden = true;
+  $("build-title").textContent = "Building your world";
+  let stage = null, since = Date.now();
+  while (location.hash === "#/build/" + job) {
+    let b;
+    try { b = await api(`/worlds/${job}`); }
+    catch (e) { return failed(e.message); }
+    if (b.error) return failed(b.error);
+    if (b.stage !== stage) { stage = b.stage; since = Date.now(); }
+    const names = STAGES.slice(b.total > STAGES.length - 1 ? 0 : 1);
+    const total = names.reduce((sum, n) => sum + WEIGHTS[n], 0);
+    const finished = names.slice(0, b.done).reduce((sum, n) => sum + WEIGHTS[n], 0);
+    const current = names[b.done];
+    const expected = (current ? WEIGHTS[current] : total) / total * (EXPECTED[b.size] || 80);
+    const partial = (current ? WEIGHTS[current] : total - finished) * 0.95 * (1 - Math.exp(-(Date.now() - since) / 1000 / expected));
+    $("build-fill").style.width = `${b.game ? 100 : Math.min(99, (finished + partial) / total * 100)}%`;
+    $("build-now").textContent = b.game ? "Ready" : (b.stage === "Starting" ? "Starting" : b.stage) + "…";
+    $("stages").replaceChildren(...names.map((n, k) => el("li", { class: k < b.done || b.game ? "done" : k === b.done ? "current" : "" }, n)));
+    $("build-time").textContent = `${b.seconds} s so far. A ${b.size} world takes about ${EXPECTED[b.size]} s.`;
+    if (b.game) {
+      $("build-title").textContent = "Your world is ready";
+      $("build-now").textContent = "Starting your game…";
+      sessionStorage.removeItem(FORM);
+      try { location.hash = (await api("/games", { from: b.game })).game; }
+      catch (e) { failed(`The world was built as ${b.game}, but could not be started: ${e.message}`); }
+      return;
+    }
+    await new Promise(done => setTimeout(done, 1000));
+  }
+
+  function failed(message) {
+    $("build-title").textContent = "The world could not be built";
+    $("build-error").hidden = $("build-back").hidden = false;
+    $("build-error").textContent = message;
+  }
+}
+
+let prefs = null;
+async function loadPrefs() {
+  try { prefs = await api("/settings"); } catch { prefs = prefs || { pictures: true, minds: true }; }
+  $("play").classList.toggle("nopictures", !prefs.pictures);
+  return prefs;
+}
+const summary = p => `${LEVELS[p.difficulty]} · ${p.language} · ${p.length} narration · pictures ${p.pictures ? "on" : "off"}`;
+
+function fillPrefs(p) {
+  for (const key of ["difficulty", "length", "pictures", "minds"]) {
+    const input = document.querySelector(`#prefs input[name="${key}"][value="${String(p[key])}"]`);
+    if (input) input.checked = true;
+  }
+  $("language").value = p.language;
+  const chosen = p.image_model || p.default_model;
+  $("models").replaceChildren(el("legend", { class: "sr" }, "Picture model"), ...p.models.map(m => el("label", { class: "option" },
+    el("input", { type: "radio", name: "image_model", value: m.id, ...(m.id === chosen ? { checked: "" } : {}) }),
+    el("b", {}, m.name), el("small", {}, `$${m.price.toFixed(3)} a picture, about ${m.seconds} s: ${m.note}`))));
+  $("models").disabled = !p.pictures;
+}
+
+async function showSettings() {
+  screen("settings");
+  document.title = "Settings";
+  $("settings-note").textContent = "";
+  try { fillPrefs(await loadPrefs()); }
+  catch (e) { $("settings-note").textContent = `Could not read the settings: ${e.message}`; }
+}
+
+async function savePref(change) {
+  $("settings-note").textContent = "Saving…";
+  try {
+    prefs = await api("/settings", change);
+    fillPrefs(prefs);
+    $("settings-note").textContent = "Saved";
+  } catch (e) { $("settings-note").textContent = `Could not save: ${e.message}`; }
+}
+$("prefs").addEventListener("change", event => {
+  const { name, value } = event.target;
+  if (name === "language") return savePref({ language: value });
+  if (name === "pictures" || name === "minds") return savePref({ [name]: value === "true" });
+  if (name) savePref({ [name]: value });
+});
+$("language").name = "language";
 
 function turnNode(prompt, narration, when) {
   const told = el("div", { class: "told" }, ...String(narration).split(/\n+/).filter(Boolean).map(line => {
@@ -362,8 +768,10 @@ async function showGame(id) {
   target = "world";
   lastChanged = null;
   setView("story");
-  $("worlds").hidden = true;
-  $("play").hidden = false;
+  screen("play");
+  loadPrefs();
+  mapData = null;
+  $("minimap").hidden = $("map-view").hidden = true;
   $("story").replaceChildren();
   $("labels").replaceChildren();
   $("world-name").textContent = "";
@@ -455,7 +863,149 @@ async function refreshHere() {
     el("section", { class: "where" }, el("h2", {}, "Here"), el("h3", {}, s.place.name), el("p", {}, s.place.description),
       within ? el("p", { class: "within" }, "In " + within) : null,
       s.people.length ? null : el("p", { class: "within" }, "Nobody else is here.")));
+  loadMap();
 }
+
+let mapData = null;
+let atlasView = null;
+async function loadMap() {
+  const id = game;
+  let data = null;
+  try { data = await api(`/games/${id}/map`); } catch { data = null; }
+  if (id !== game) return;
+  mapData = data && data.places.length ? data : null;
+  $("minimap").hidden = $("map-view").hidden = !mapData;
+  if (!mapData) return view === "map" ? setView("story") : null;
+  drawMini();
+  if (view === "map") drawAtlas(false);
+}
+
+function depthOf(areas) {
+  const parent = new Map(areas.map(a => [a.id, a.parent]));
+  return id => { let d = 0; for (let at = parent.get(id); at; at = parent.get(at)) d++; return d; };
+}
+
+// Draws the places, routes and areas into an SVG whose viewBox shows `span` world units per CSS pixel at the given centre.
+function drawPlaces(root, data, k, interactive) {
+  const byId = new Map(data.places.map(p => [p.id, p]));
+  const layer = svg("g");
+  if (interactive) {
+    const parent = new Map(data.areas.map(a => [a.id, a.parent]));
+    const depth = depthOf(data.areas);
+    const inside = (place, area) => { for (let at = place.parent; at; at = parent.get(at)) if (at === area) return true; return false; };
+    const below = area => Math.max(0, ...data.areas.filter(a => a.parent === area.id).map(a => 1 + below(a)));
+    [...data.areas].sort((a, b) => depth(a.id) - depth(b.id)).forEach(area => {
+      const members = data.places.filter(p => inside(p, area.id));
+      if (!members.length) return;
+      const pad = (34 + 18 * below(area)) * k;
+      const xs = members.map(p => p.x), ys = members.map(p => p.y);
+      const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad - 14 * k;
+      layer.append(svg("g", { class: "area" },
+        svg("rect", { x, y, width: Math.max(...xs) - Math.min(...xs) + 2 * pad, height: Math.max(...ys) - Math.min(...ys) + 2 * pad + 14 * k, rx: 6 * k }),
+        svg("text", { x: x + 8 * k, y: y + 16 * k, "font-size": 12 * k }, area.name)));
+    });
+  }
+  data.routes.forEach(r => {
+    const a = byId.get(r.source), b = byId.get(r.target);
+    if (!a || !b) return;
+    const seen = !(a.visited && b.visited);
+    layer.append(svg("line", { class: `route${seen ? " seen" : ""}${r.locked ? " locked" : ""}`, x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
+    if (r.door || r.locked) layer.append(svg("line", { class: `door${r.locked ? " locked" : ""}`, x1: mx - nx * 7 * k, y1: my - ny * 7 * k, x2: mx + nx * 7 * k, y2: my + ny * 7 * k },
+      svg("title", {}, `${r.door || "door"}${r.locked ? ", locked" : ""}`)));
+    if (interactive && r.minutes != null) layer.append(svg("text", { class: "minutes", x: mx + nx * 14 * k, y: my + ny * 14 * k + 4 * k, "font-size": 11 * k, "text-anchor": "middle" }, `${r.minutes} min`));
+  });
+  [...data.places].sort((a, b) => (a.id === data.here) - (b.id === data.here)).forEach(p => {
+    const here = p.id === data.here, size = (here ? 24 : 18) * k;
+    const g = svg("g", { class: `place${p.visited ? "" : " unseen"}${here ? " here" : ""}` },
+      interactive ? svg("rect", { class: "hit", x: p.x - 64 * k, y: p.y - size / 2 - 8 * k, width: 128 * k, height: size + 34 * k }) : "",
+      here ? svg("rect", { class: "ring", x: p.x - size / 2, y: p.y - size / 2, width: size, height: size }) : "",
+      svg("rect", { x: p.x - size / 2, y: p.y - size / 2, width: size, height: size }),
+      interactive || here ? svg("text", { x: p.x, y: p.y + size / 2 + 15 * k, "font-size": (here ? 14 : 13) * k, "text-anchor": "middle" }, p.visited ? p.name : `${p.name}?`) : "",
+      svg("title", {}, here ? `${p.name}: you are here` : p.visited ? p.name : `${p.name}, seen from a place you have been, not yet entered`));
+    if (interactive) {
+      Object.assign(g.dataset, { id: p.id });
+      g.setAttribute("tabindex", "0");
+      g.setAttribute("role", "button");
+      g.setAttribute("aria-label", here ? `${p.name}, you are here` : `Go to ${p.name}`);
+      const phrase = here ? "look around" : `go to ${the(p.name)}`;
+      const pick = () => { $("prompt").value = phrase + " "; setView("story"); $("prompt").focus(); };
+      g.onclick = pick;
+      g.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(); } };
+      g.onmouseenter = g.onfocus = () => hint(capital(phrase));
+      g.onmouseleave = g.onblur = () => hint();
+    }
+    layer.append(g);
+  });
+  root.replaceChildren(layer);
+}
+
+function drawMini() {
+  const box = $("mini").getBoundingClientRect();
+  if (!mapData || !box.width) return;
+  const here = mapData.places.find(p => p.id === mapData.here) || mapData.places[0];
+  const near = new Set(mapData.routes.flatMap(r => r.source === here.id ? [r.target] : r.target === here.id ? [r.source] : []));
+  const reach = Math.max(0, ...mapData.places.filter(p => near.has(p.id)).map(p => Math.max(Math.abs(p.x - here.x), Math.abs(p.y - here.y))));
+  const k = Math.max(1.1, (reach + 40) / (Math.min(box.width, box.height) / 2 - 14));
+  $("mini").setAttribute("viewBox", `${here.x - box.width * k / 2} ${here.y - box.height * k / 2} ${box.width * k} ${box.height * k}`);
+  drawPlaces($("mini"), mapData, k, false);
+}
+
+function fitAtlas(width, height) {
+  const xs = mapData.places.map(p => p.x), ys = mapData.places.map(p => p.y);
+  const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+  return { cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2, k: Math.max(w / Math.max(width - 260, 100), h / Math.max(height - 180, 100), 0.35) };
+}
+
+function drawAtlas(refit) {
+  const root = $("map-svg"), box = root.getBoundingClientRect();
+  if (!mapData || !box.width) return;
+  if (refit || !atlasView || atlasView.game !== game) atlasView = { ...fitAtlas(box.width, box.height), game };
+  const { cx, cy, k } = atlasView;
+  root.setAttribute("viewBox", `${cx - box.width * k / 2} ${cy - box.height * k / 2} ${box.width * k} ${box.height * k}`);
+  drawPlaces(root, mapData, k, true);
+  const seen = mapData.places.filter(p => !p.visited).length;
+  $("map-legend").replaceChildren(
+    el("span", {}, el("i", { style: "background: var(--accent)" }), "you are here"),
+    el("span", {}, el("i", { style: "background: var(--panel); outline: 2px solid var(--soft)" }), plural(mapData.places.length - seen, "place") + " visited"),
+    seen ? el("span", {}, el("i", { style: "outline: 2px dashed var(--soft)" }), `${seen} seen, not entered`) : "",
+    mapData.routes.some(r => r.locked) ? el("span", {}, el("i", { style: "background: var(--alarm)" }), "locked door") : "",
+    el("span", {}, "Click a place to go there. Drag to move, wheel to zoom, double click to fit."));
+}
+
+(function panAndZoom() {
+  const root = $("map-svg");
+  let drag = null;
+  root.addEventListener("pointerdown", event => {
+    if (event.target.closest(".place") || !atlasView) return;
+    drag = { x: event.clientX, y: event.clientY, cx: atlasView.cx, cy: atlasView.cy };
+    root.setPointerCapture(event.pointerId);
+    root.classList.add("panning");
+  });
+  root.addEventListener("pointermove", event => {
+    if (!drag) return;
+    atlasView.cx = drag.cx - (event.clientX - drag.x) * atlasView.k;
+    atlasView.cy = drag.cy - (event.clientY - drag.y) * atlasView.k;
+    drawAtlas(false);
+  });
+  const stop = () => { drag = null; root.classList.remove("panning"); };
+  root.addEventListener("pointerup", stop);
+  root.addEventListener("pointercancel", stop);
+  root.addEventListener("wheel", event => {
+    if (!atlasView) return;
+    event.preventDefault();
+    const box = root.getBoundingClientRect(), k = atlasView.k;
+    const wx = atlasView.cx + (event.clientX - box.left - box.width / 2) * k, wy = atlasView.cy + (event.clientY - box.top - box.height / 2) * k;
+    const next = Math.min(12, Math.max(0.3, k * Math.exp(event.deltaY * 0.0015)));
+    atlasView.cx = wx - (wx - atlasView.cx) * next / k;
+    atlasView.cy = wy - (wy - atlasView.cy) * next / k;
+    atlasView.k = next;
+    drawAtlas(false);
+  }, { passive: false });
+  root.addEventListener("dblclick", event => { if (!event.target.closest(".place")) drawAtlas(true); });
+  new ResizeObserver(() => { if (!$("minimap").hidden) drawMini(); if (view === "map") drawAtlas(false); }).observe($("play"));
+})();
 
 function face(name, portrait) {
   const box = el("div", { class: "face", "aria-hidden": "true" }, name.split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase());
@@ -602,19 +1152,26 @@ function hash(text) {
 
 function setView(next) {
   view = next;
-  $("play").classList.toggle("graphing", next === "graph");
-  $("story").hidden = next !== "story";
+  $("play").classList.toggle("graphing", next !== "story");
+  $("reading").hidden = next !== "story";
   $("graph").hidden = next !== "graph";
+  $("atlas").hidden = next !== "map";
   $("view").setAttribute("aria-pressed", next === "graph");
   $("view").textContent = next === "graph" ? "Story" : "Graph";
+  $("map-view").setAttribute("aria-pressed", next === "map");
+  $("map-view").textContent = next === "map" ? "Story" : "Map";
   if (next === "graph") { drawTargets(); drawGraph(); }
+  else if (next === "map") drawAtlas(true);
   else scrollDown("instant");
 }
 $("view").onclick = () => setView(view === "graph" ? "story" : "graph");
+$("map-view").onclick = () => setView(view === "map" ? "story" : "map");
+$("minimap").onclick = () => setView("map");
 
 function drawTargets() {
-  if (target !== "world" && !people.some(p => `npc:${p.id}` === target)) target = "world";
-  const options = [["world", "The world"], ...people.map(p => [`npc:${p.id}`, `${p.name.split(" ")[0]}'s mind`])];
+  const minds = prefs?.minds === false ? [] : people;
+  if (target !== "world" && !minds.some(p => `npc:${p.id}` === target)) target = "world";
+  const options = [["world", "The world"], ...minds.map(p => [`npc:${p.id}`, `${p.name.split(" ")[0]}'s mind`])];
   $("targets").replaceChildren(...options.map(([id, label]) => {
     const b = el("button", { type: "button", "aria-pressed": id === target }, label);
     b.onclick = () => { target = id; drawTargets(); drawGraph(); };
@@ -638,7 +1195,7 @@ async function drawGraph() {
   const memo = graphs[want] ||= { pos: new Map(), seen: null, fresh: { nodes: new Set(), edges: new Set() }, turn: turnsPlayed, box: null, chosen: null };
   // What changed since the last look at this graph; kept until a later turn changes something or brings no change.
   // The clock moves every turn, so it does not count as a change.
-  const sig = n => n.labels.join() + JSON.stringify({ ...n.props, minute: 0, meanwhile_at: 0 });
+  const sig = n => n.labels.join() + JSON.stringify({ ...n.props, minute: 0, meanwhile_at: 0, map_x: 0, map_y: 0 });
   if (memo.seen) {
     const nodes = new Set(g.nodes.filter(n => memo.seen.nodes.get(n.id) !== sig(n)).map(n => n.id));
     const edges = new Set(g.edges.filter(e => memo.seen.edges.get(edgeKey(e)) !== JSON.stringify(e.props)).map(edgeKey));
@@ -898,7 +1455,12 @@ $("act").onsubmit = event => {
 
 function route() {
   const id = decodeURIComponent(location.hash.slice(1));
-  id ? showGame(id) : showWorlds();
+  if (!id) return showHome();
+  if (id === "/load") return showLoad();
+  if (id === "/new") return showNew();
+  if (id.startsWith("/build/")) return showBuild(id.slice(7));
+  if (id === "/settings") return showSettings();
+  showGame(id);
 }
 window.onhashchange = route;
 route();
