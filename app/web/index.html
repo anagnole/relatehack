@@ -4,124 +4,211 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>relatehack</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22%3E%3Ccircle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23e3a857%22/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22%3E%3Crect x=%221%22 y=%221%22 width=%228%22 height=%228%22 fill=%22%23f2b84b%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;0,600;1,400&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,600;1,400&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet">
 <style>
   :root {
-    --slate: #1e2b2f;      /* night over the river: page */
-    --slate-deep: #182326; /* side panel, input well */
-    --line: #36494e;       /* rules and outlines */
-    --paper: #ebe4d2;      /* narration */
-    --fog: #93a3a1;        /* secondary text */
-    --lamp: #e3a857;       /* the player's own words, focus */
-    --alarm: #e8907f;      /* errors */
-    --serif: "Spectral", Georgia, serif;
-    --sans: "Work Sans", system-ui, sans-serif;
+    color-scheme: dark;
+    --page: #1d1428;
+    --panel: #2c2040;
+    --text: #f3e9d2;
+    --accent: #f2b84b;
+    --soft: #d8c9e6;
+    --border: #5b4a78;
+    --strip: #120c1a;
+    --empty: #3a2d50;
+    --wall: #3a2533;
+    --floor: #4e3328;
+    --alarm: #ff9f8c;
+    --font: "Pixelify Sans", system-ui, sans-serif;
+    --read: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body { background: var(--slate); color: var(--paper); font: 400 0.95rem/1.5 var(--sans); }
-  button, input { font: inherit; color: inherit; }
-  :focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
-  a { color: var(--fog); }
+  body { background: var(--page); color: var(--text); font: 400 18px/1.45 var(--font); }
+  button, input { font: inherit; color: inherit; border-radius: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  a { color: var(--text); }
+  a:hover { color: var(--accent); }
   [hidden] { display: none !important; }
+  html, .story, .side, .labels, .info { scrollbar-color: var(--border) transparent; }
+  .story, .side, .labels, .info { scrollbar-width: thin; }
+  .story, .strip, form.act input, .side p, .inventory span, .worlds header p, .world .about, .world .copies, .empty, .info, .canvas .note, .legend { font-family: var(--read); }
+  .story { font-size: 19px; line-height: 1.6; }
+  .side p { font-size: 16px; line-height: 1.5; }
+  .world .about, .worlds header p { font-size: 18px; line-height: 1.55; }
+  .node text, .edge-label { font-family: var(--read); }
+  .button { font: inherit; color: var(--page); background: var(--accent); border: 0; padding: 6px 18px; min-height: 44px; cursor: pointer; }
+  .button:disabled { opacity: 0.6; cursor: wait; }
+  .link { background: none; border: 0; padding: 0; color: var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .strip { margin: 0; padding: 7px 20px; background: var(--strip); color: var(--accent); text-align: center; min-height: calc(1.45em + 14px); }
 
-  /* Picking a world */
-  .worlds { max-width: 46rem; margin: 0 auto; padding: 4rem 1.5rem; }
-  .worlds h1 { font: 400 2.4rem/1.15 var(--serif); margin: 0 0 0.5rem; }
-  .worlds > p { color: var(--fog); margin: 0 0 2.5rem; max-width: 36rem; }
-  .world { border-top: 1px solid var(--line); padding: 1.5rem 0; }
-  .world h2 { font: 600 1.35rem/1.3 var(--serif); margin: 0; }
-  .world .about { font: 400 1.05rem/1.6 var(--serif); margin: 0.4rem 0 1rem; max-width: 38rem; }
-  .world .copies { list-style: none; margin: 0.75rem 0 0; padding: 0; }
-  .world .copies li { color: var(--fog); padding: 0.2rem 0; }
-  .start { background: var(--lamp); color: var(--slate); border: 0; border-radius: 3px; padding: 0.5rem 1rem; font-weight: 600; cursor: pointer; }
-  .start:disabled { opacity: 0.6; cursor: wait; }
-  .link { background: none; border: 0; padding: 0; color: var(--paper); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .worlds { min-height: 100%; }
+  .worlds header { padding: 56px 20px 36px; background: var(--wall); border-bottom: 18px solid var(--floor); }
+  .worlds header div { max-width: 52rem; margin: 0 auto; }
+  .worlds h1 { font: 600 44px/1.1 var(--font); margin: 0 0 10px; color: var(--accent); }
+  .worlds header p { margin: 0; color: var(--soft); max-width: 40rem; }
+  .worlds .list { max-width: 52rem; margin: 0 auto; padding: 24px 20px 48px; }
+  .world { background: var(--panel); border: 2px solid var(--border); padding: 18px 20px; margin: 0 0 16px; }
+  .world h2 { font: 600 24px/1.25 var(--font); margin: 0; }
+  .world .about { color: var(--soft); margin: 6px 0 14px; max-width: 42rem; }
+  .world .copies { list-style: none; margin: 14px 0 0; padding: 12px 0 0; border-top: 2px solid var(--empty); }
+  .world .copies li { color: var(--soft); padding: 3px 0; }
+  .world .copies a { color: var(--text); }
+  .empty { color: var(--soft); }
 
-  /* Playing */
-  .play { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; height: 100vh; }
-  .main { display: flex; flex-direction: column; min-height: 0; }
-  .bar { display: flex; align-items: baseline; gap: 1.5rem; padding: 1rem 2rem; border-bottom: 1px solid var(--line); }
-  .bar h1 { font: 600 1.2rem/1.2 var(--serif); margin: 0; }
-  .bar .time { color: var(--fog); margin-left: auto; }
-  .story { flex: 1; overflow-y: auto; padding: 2rem; }
-  .turn { max-width: 40rem; margin: 0 auto 2.25rem; }
-  .said { font: italic 400 1.05rem/1.5 var(--serif); color: var(--lamp); margin: 0 0 0.6rem; padding-left: 0.9rem; border-left: 2px solid var(--lamp); }
-  .told p { font: 400 1.25rem/1.7 var(--serif); margin: 0 0 0.7rem; }
-  .told p.line { padding-left: 1.5rem; }
-  .turn .when { color: var(--fog); font-size: 0.8rem; }
-  .turn.pending .told { color: var(--fog); font-style: italic; }
+  .play { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+  .scene { flex: 0 0 auto; display: flex; flex-direction: column; background: var(--strip); }
+  .frame { position: relative; width: 100%; aspect-ratio: 3 / 1; background: linear-gradient(var(--wall) 0 72%, var(--floor) 72%); }
+  .frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+  .bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 6px 20px; background: var(--page); }
+  .bar .button { min-height: 36px; padding: 4px 16px; }
+  .bar h1 { margin: 0; flex: 1 1 auto; min-width: 0; font: 600 22px/1.2 var(--font); }
+  .bar h1 span { color: var(--soft); font-weight: 400; }
+  .bar .time { color: var(--text); }
+  .bar .paint { color: var(--soft); font-size: 15px; }
+  .bar .view[aria-pressed="true"] { background: var(--text); }
+  .labels { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 8px 20px; max-height: 30vh; overflow-y: auto; background: var(--page); }
+  .tag { font-size: 15px; line-height: 1.25; color: var(--text); background: var(--panel); border: 2px solid transparent; padding: 5px 12px; min-height: 36px; cursor: pointer; text-align: left; }
+  .tag:hover { border-color: var(--accent); }
+  .tag.known { background: var(--text); color: var(--page); }
+  .tag.known:hover { border-color: var(--accent); }
+  .tag.stranger { border: 2px dashed var(--text); }
+  .tag.stranger:hover { border-color: var(--accent); }
+  .tag.exit.first { margin-left: auto; }
+  .labels .quiet { color: var(--soft); font-size: 15px; padding: 6px 0; }
+
+  .below { flex: 1 0 290px; min-height: 0; display: flex; gap: 20px; padding: 12px 20px 14px; }
+  .log { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+  .story { flex: 1; overflow-y: auto; min-height: 0; padding-right: 6px; }
+  .turn { margin: 0 0 20px; max-width: 46rem; }
+  .said { color: var(--accent); margin: 0 0 6px; }
+  .said::before { content: "> "; }
+  .told p { margin: 0 0 8px; }
+  .told .who { color: var(--accent); }
+  .turn:not(:last-child) .told { color: var(--soft); }
+  .turn .when { color: var(--soft); font-size: 15px; }
+  .turn.meanwhile { margin-top: -8px; }
+  .turn.meanwhile .aside { color: var(--soft); font: 400 15px/1.3 var(--font); margin: 0 0 6px; }
+  .turn.pending .told { color: var(--soft); }
   .turn.failed .told { color: var(--alarm); }
   .turn.fresh .told { animation: appear 0.6s ease-out; }
   @keyframes appear { from { opacity: 0; } }
-  .empty { max-width: 40rem; margin: 0 auto; color: var(--fog); font: italic 1.1rem/1.6 var(--serif); }
 
-  form.act { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; padding: 1rem 2rem 1.5rem; border-top: 1px solid var(--line); background: var(--slate-deep); }
-  form.act input { flex: 1; background: var(--slate); border: 1px solid var(--line); border-radius: 3px; padding: 0.7rem 0.9rem; font: 400 1.1rem/1.3 var(--serif); }
-  form.act .hint { flex-basis: 100%; margin: 0; color: var(--fog); font-size: 0.8rem; }
-  form.act input::placeholder { color: var(--fog); font-style: italic; }
-  form.act input:focus-visible { outline: none; border-color: var(--lamp); }
+  form.act { display: flex; gap: 10px; align-items: center; padding-top: 12px; }
+  form.act label { white-space: nowrap; color: var(--accent); }
+  form.act input { flex: 1; min-width: 0; background: var(--panel); border: 2px solid var(--border); padding: 6px 12px; min-height: 44px; }
+  form.act input::placeholder { color: var(--soft); opacity: 0.7; }
+  form.act input:focus-visible { outline: none; border-color: var(--accent); }
 
-  .here { background: var(--slate-deep); border-left: 1px solid var(--line); padding: 1.25rem 1.5rem; overflow-y: auto; }
-  .here h2 { font: 600 1.15rem/1.3 var(--serif); margin: 0 0 0.3rem; }
-  .you { margin: 0 0 1.25rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
-  .you .role { color: var(--lamp); font-size: 0.85rem; margin: 0 0 0.4rem; }
-  .you .why { font: 400 0.95rem/1.55 var(--serif); margin: 0; }
-  .here .place { font: 400 0.95rem/1.55 var(--serif); color: var(--paper); margin: 0 0 0.25rem; }
-  .here .within { color: var(--fog); font-size: 0.85rem; margin: 0 0 1.25rem; }
-  .here h3 { font: 500 0.85rem/1.3 var(--sans); color: var(--fog); margin: 1.25rem 0 0.4rem; }
-  .here ul { list-style: none; margin: 0; padding: 0; }
-  .here li { padding: 0.25rem 0; line-height: 1.4; }
-  .here li small { display: block; color: var(--fog); font-size: 0.8rem; }
-  .here .waiting { color: var(--fog); font-style: italic; }
+  .side { flex: 0 0 clamp(300px, 30vw, 400px); display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; }
+  .side > * { flex-shrink: 0; }
+  .side h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 6px; font: 600 15px/1.2 var(--font); color: var(--soft); }
+  .side h2 small { font: 400 13px/1.2 var(--read); }
+  .side section { margin: 0; }
+  .card { display: flex; gap: 12px; padding: 8px; background: var(--panel); border: 2px solid var(--border); box-shadow: 4px 4px 0 var(--strip); }
+  .face { flex: 0 0 76px; height: 76px; display: grid; place-items: center; overflow: hidden; background: var(--strip); border: 2px solid var(--accent); color: var(--accent); font: 600 28px/1 var(--font); }
+  .face img { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
+  .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .who .name { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
+  .who h3 { margin: 0; font: 600 18px/1.2 var(--font); }
+  .coin { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font: 600 14px/1.2 var(--font); color: var(--accent); }
+  .coin::before { content: ""; width: 9px; height: 9px; background: var(--accent); box-shadow: 0 0 0 2px #a8741c; }
+  .side .who p { margin: 0; font-size: 13px; line-height: 1.3; }
+  .who .role { color: var(--accent); }
+  .who .why { color: var(--soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+  .who .why.open { display: block; }
+  .inventory { margin: 0; padding: 6px; list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 52px; gap: 6px; max-height: 126px; overflow-y: auto; background: var(--strip); border: 2px solid var(--border); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  .inventory li { display: flex; min-width: 0; background: var(--panel); border: 2px solid var(--border); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.3); }
+  .inventory li.none { background: none; border: 2px dashed var(--empty); box-shadow: none; }
+  .inventory li:hover, .inventory li:focus-within { border-color: var(--accent); }
+  .inventory button { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 3px; background: none; border: 0; cursor: pointer; }
+  .inventory span { font-size: 13px; line-height: 1.15; text-align: center; overflow-wrap: anywhere; hyphens: auto; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .inventory button:hover span { color: var(--accent); }
+  .where h3 { margin: 0 0 4px; font: 600 17px/1.3 var(--font); }
+  .side .where p { margin: 0; font-size: 15px; color: var(--soft); }
+  .where .within { margin-top: 6px; }
+  .side .waiting { color: var(--soft); }
+  @media (min-height: 1000px) { .inventory { max-height: none; } }
+  @media (min-width: 1800px) and (min-height: 1000px) {
+    .side { flex-basis: 480px; }
+    .face { flex-basis: 104px; height: 104px; font-size: 36px; }
+    .who h3 { font-size: 22px; }
+    .coin { font-size: 16px; }
+    .side .who p { font-size: 15px; }
+    .side h2 { font-size: 17px; }
+    .inventory { grid-auto-rows: 64px; gap: 8px; padding: 8px; }
+    .inventory span { font-size: 15px; }
+  }
 
-  /* The graph: the world's, or one person's mind */
-  .bar .view { background: none; border: 1px solid var(--line); border-radius: 3px; padding: 0.2rem 0.7rem; color: var(--fog); cursor: pointer; }
-  .bar .view[aria-pressed="true"] { border-color: var(--lamp); color: var(--lamp); }
+  .play.graphing .scene { height: auto; background: var(--page); }
+  .play.graphing .labels, .play.graphing .frame, .play.graphing .strip { display: none; }
   .graph { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-  .graph nav { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.75rem 2rem; border-bottom: 1px solid var(--line); }
-  .graph nav button { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem 0.75rem; color: var(--fog); cursor: pointer; font-size: 0.85rem; }
-  .graph nav button[aria-pressed="true"] { background: var(--paper); border-color: var(--paper); color: var(--slate); }
-  .canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+  .graph nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 10px; }
+  .graph nav button { background: none; border: 2px solid var(--border); padding: 4px 12px; color: var(--soft); cursor: pointer; font-size: 15px; min-height: 36px; }
+  .graph nav button[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--page); }
+  .canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--strip); border: 2px solid var(--border); }
   .canvas svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
   .canvas svg.panning, .canvas svg.dragging, .canvas svg.dragging .node { cursor: grabbing; }
-  .canvas .note { position: absolute; inset: 0; display: grid; place-items: center; color: var(--fog); font: italic 1.1rem/1.6 var(--serif); pointer-events: none; }
-  .edge { stroke: #4a6066; stroke-width: 1.2; }
-  .edge.fresh { stroke: var(--lamp); stroke-width: 2.2; }
+  .canvas .note { position: absolute; inset: 0; display: grid; place-items: center; color: var(--soft); pointer-events: none; margin: 0; padding: 20px; text-align: center; }
+  .edge { stroke: #6b5a88; stroke-width: 1.2; }
+  .edge.fresh { stroke: var(--accent); stroke-width: 2.2; }
   .node { cursor: pointer; outline: none; }
-  .node:focus-visible circle { stroke: var(--paper); stroke-width: 3; }
-  .node circle { stroke: var(--slate); stroke-width: 1.5; }
-  .node.fresh circle { stroke: var(--lamp); stroke-width: 3.5; }
-  .node text, .edge-label { font: 500 11px var(--sans); fill: var(--paper); paint-order: stroke; stroke: var(--slate); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
-  .edge-label { fill: var(--lamp); font-size: 10px; }
+  .node:focus-visible circle { stroke: var(--text); stroke-width: 3; }
+  .node circle { stroke: var(--strip); stroke-width: 1.5; }
+  .node.fresh circle { stroke: var(--accent); stroke-width: 3.5; }
+  .node text, .edge-label { font-size: 12px; fill: var(--text); paint-order: stroke; stroke: var(--strip); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+  .edge-label { fill: var(--accent); font-size: 11px; }
   svg.focused .node:not(.near) { opacity: 0.25; }
   svg.focused .edge:not(.near) { opacity: 0.12; }
-  .node.chosen circle { stroke: var(--paper); stroke-width: 3; }
-  .legend { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; padding: 0.5rem 2rem 0.75rem; font-size: 0.78rem; color: var(--fog); }
-  .legend i { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 50%; margin-right: 0.3rem; vertical-align: -0.05rem; }
-  .legend i.ring { background: none; border: 2px solid var(--lamp); }
-  .info { position: absolute; top: 0.75rem; right: 0.75rem; width: min(20rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem); overflow-y: auto; background: var(--slate-deep); border: 1px solid var(--line); border-radius: 4px; padding: 0.9rem 1rem; font-size: 0.85rem; }
-  .info h2 { font: 600 1.05rem/1.3 var(--serif); margin: 0; }
-  .info .labels { color: var(--fog); margin: 0.1rem 0 0.6rem; }
-  .info dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.6rem; }
-  .info dt { color: var(--fog); }
+  .node.chosen circle { stroke: var(--text); stroke-width: 3; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 0 0; font-size: 14px; color: var(--soft); }
+  .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; }
+  .legend i.ring { background: none; border: 2px solid var(--accent); }
+  .info { position: absolute; top: 10px; right: 10px; width: min(21rem, calc(100% - 20px)); max-height: calc(100% - 20px); overflow-y: auto; background: var(--panel); border: 2px solid var(--border); padding: 12px 14px; font-size: 15px; }
+  .info h2 { font: 600 18px/1.3 var(--font); margin: 0; }
+  .info .labels-line { color: var(--soft); margin: 2px 0 10px; }
+  .info dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+  .info dt { color: var(--soft); }
   .info dd { margin: 0; overflow-wrap: anywhere; }
-  .info h3 { font: 500 0.8rem/1.3 var(--sans); color: var(--fog); margin: 0.9rem 0 0.3rem; }
+  .info h3 { font: 600 14px/1.3 var(--font); color: var(--soft); margin: 12px 0 4px; }
   .info ul { list-style: none; margin: 0; padding: 0; }
-  .info li { padding: 0.15rem 0; }
-  .info li .link { text-align: left; color: var(--paper); }
-  .info li b { font-weight: 500; color: var(--fog); font-size: 0.75rem; letter-spacing: 0.02em; }
-  .info li small { color: var(--fog); }
-  .info .close { float: right; background: none; border: 0; color: var(--fog); cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 0 0 0 0.5rem; }
+  .info li { padding: 2px 0; }
+  .info li .link { text-align: left; }
+  .info li b { font-weight: 400; color: var(--accent); font-size: 13px; }
+  .info li small { color: var(--soft); }
+  .info .close { float: right; background: none; border: 0; color: var(--soft); cursor: pointer; font-size: 20px; line-height: 1; padding: 0 0 0 8px; }
 
-  @media (max-width: 52rem) {
-    .play { grid-template-columns: 1fr; height: auto; min-height: 100vh; }
-    .main { height: 100vh; }
-    .here { border-left: 0; border-top: 1px solid var(--line); }
-    .bar, .story, form.act, .graph nav, .legend { padding-left: 1rem; padding-right: 1rem; }
+  @media (max-width: 760px) {
+    body { font-size: 16px; }
+    .story { font-size: 17px; }
+    .side p { font-size: 15px; }
+    .world .about, .worlds header p { font-size: 16px; }
+    .worlds header { padding: 36px 16px 20px; }
+    .worlds h1 { font-size: 32px; }
+    .worlds .list { padding: 20px 16px 40px; }
+    .world { padding: 14px 16px; }
+    .scene { height: auto; }
+    .bar { padding: 8px 16px; gap: 4px 14px; }
+    .bar h1 { flex-basis: 100%; order: -1; font-size: 18px; }
+    .bar .view { margin-left: auto; }
+    .labels { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding: 8px 16px; max-height: none; }
+    .tag { flex: 0 0 auto; font-size: 14px; max-width: 70vw; min-height: 44px; }
+    .bar .button { min-height: 44px; }
+    .tag.exit.first { margin-left: 0; }
+    .strip { padding: 8px 16px; font-size: 15px; }
+    .below { flex: 1 0 auto; flex-direction: column; padding: 14px 16px 20px; }
+    .story { max-height: 60vh; max-height: 60dvh; }
+    form.act { flex-wrap: wrap; }
+    form.act label { flex-basis: 100%; }
+    .side { display: contents; }
+    .card { order: -2; }
+    .pack { order: -1; }
+    .where { order: 1; }
+    .inventory { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 104px; grid-template-rows: 52px; overflow-x: auto; overflow-y: hidden; max-height: none; }
+    .play.graphing .graph { height: 75vh; height: 75dvh; flex: 0 0 auto; }
   }
   @media (prefers-reduced-motion: reduce) {
     .turn.fresh .told { animation: none; }
@@ -131,41 +218,54 @@
 <body>
 
 <section class="worlds" id="worlds" hidden>
-  <h1>Choose a world</h1>
-  <p>Each world is a graph of places, people and things, and every person in it keeps their own graph of what they have seen and heard. Starting a game plays on a copy, so the world stays as it was.</p>
-  <div id="world-list"></div>
+  <header>
+    <div>
+      <h1>Choose a world</h1>
+      <p>Each world is a graph of places, people and things, and every person in it keeps their own graph of what they have seen and heard. A new game plays on a copy, so the world stays as it was.</p>
+    </div>
+  </header>
+  <p class="strip">Pick a world, then type whatever you want to do.</p>
+  <div class="list" id="world-list"></div>
 </section>
 
 <section class="play" id="play" hidden>
-  <div class="main">
+  <div class="scene" id="scene">
     <header class="bar">
       <a href="#">Worlds</a>
       <h1 id="world-name"></h1>
+      <span class="paint" id="paint" hidden></span>
       <span class="time" id="time"></span>
-      <button class="view" id="view" aria-pressed="false" title="See the world's graph and every person's mind">Graph</button>
+      <button class="button view" id="view" type="button" aria-pressed="false" title="See the world's graph and every person's mind">Graph</button>
     </header>
-    <div class="story" id="story" aria-live="polite"></div>
-    <div class="graph" id="graph" hidden>
-      <nav id="targets" aria-label="Whose graph"></nav>
-      <div class="canvas" id="canvas">
-        <svg id="svg" role="img" aria-label="Graph"></svg>
-        <p class="note" id="graph-note" hidden></p>
-        <aside class="info" id="info" hidden></aside>
-      </div>
-      <div class="legend" id="legend"></div>
-    </div>
-    <form class="act" id="act">
-      <input id="prompt" autocomplete="off" maxlength="1000" placeholder="What do you do?" aria-label="What do you do?">
-      <button class="start" id="send">Do it</button>
-      <p class="hint" id="hint">Say what you do in plain words: walk somewhere, talk to someone, look closer at something, use what you carry.</p>
-    </form>
+    <div class="frame"><img id="shot" alt="" hidden></div>
+    <div class="labels" id="labels" aria-label="Here"></div>
   </div>
-  <aside class="here" id="here"></aside>
+  <p class="strip" id="strip"></p>
+  <div class="below">
+    <main class="log">
+      <div class="story" id="story" aria-live="polite"></div>
+      <div class="graph" id="graph" hidden>
+        <nav id="targets" aria-label="Whose graph"></nav>
+        <div class="canvas" id="canvas">
+          <svg id="svg" role="img" aria-label="Graph"></svg>
+          <p class="note" id="graph-note" hidden></p>
+          <aside class="info" id="info" hidden></aside>
+        </div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <form class="act" id="act">
+        <label for="prompt" id="ask">What do you do?</label>
+        <input id="prompt" autocomplete="off" maxlength="1000" placeholder="anything, in your own words">
+        <button class="button" id="send">Do it</button>
+      </form>
+    </main>
+    <aside class="side" id="here"></aside>
+  </div>
 </section>
 
 <script>
 const $ = id => document.getElementById(id);
-let game = null;      // id of the game being played
+let game = null;
 let busy = false;
 
 async function api(path, body) {
@@ -187,8 +287,13 @@ const firstClause = text => (text || "").split(/[,.;]/)[0].trim();
 const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
 // Strangers are described by their looks until the player learns their name.
 const who = person => person.known ? person.name : capital(firstClause(person.looks || person.description));
+const common = name => { const words = name.trim().split(/\s+/); return words.length > 1 && words.slice(1).every(w => !/^\p{Lu}/u.test(w)); };
+const the = name => common(name) ? "the " + name.charAt(0).toLowerCase() + name.slice(1) : name;
 
-/* Picking a world */
+const HINT = "Type anything you want to do. Click a person, a thing or a way out to start the sentence.";
+function hint(text) {
+  $("strip").textContent = text || HINT;
+}
 
 async function showWorlds() {
   $("play").hidden = true;
@@ -200,12 +305,12 @@ async function showWorlds() {
   try { games = await api("/games"); }
   catch (e) { return list.replaceChildren(el("p", { class: "empty" }, `Could not read the saves: ${e.message}. Is the server running?`)); }
   const played = copies => copies.length ? el("ul", { class: "copies" }, ...copies.map(c => el("li", {},
-    el("a", { href: "#" + c.id, class: "link" }, `Continue ${c.id}`),
+    el("a", { href: "#" + c.id }, `Continue ${c.id}`),
     `, ${c.turns} ${c.turns === 1 ? "turn" : "turns"} played, ${c.time}`))) : null;
   const worlds = games.filter(g => !g.from && !g.turns);
   const orphans = games.filter(g => !g.from && g.turns);
   list.replaceChildren(...worlds.map(world => {
-    const start = el("button", { class: "start" }, "Start a new game");
+    const start = el("button", { class: "button", type: "button" }, "Start a new game");
     start.onclick = async () => {
       start.disabled = true;
       start.textContent = "Copying the world…";
@@ -220,16 +325,36 @@ async function showWorlds() {
   }), orphans.length ? el("article", { class: "world" }, el("h2", {}, "Other games in progress"), played(orphans)) : "");
 }
 
-/* Playing */
-
 function turnNode(prompt, narration, when) {
-  const told = el("div", { class: "told" }, ...String(narration).split(/\n+/).filter(Boolean)
-    .map(line => el("p", { class: /^[^"]{1,60}:\s*"/.test(line) ? "line" : "" }, line)));
-  return el("article", { class: "turn" }, el("p", { class: "said" }, prompt), told, when ? el("span", { class: "when" }, when) : null);
+  const told = el("div", { class: "told" }, ...String(narration).split(/\n+/).filter(Boolean).map(line => {
+    const spoken = line.match(/^([^"]{1,60}):\s*(".*)$/s);
+    return spoken ? el("p", { class: "line" }, el("span", { class: "who" }, spoken[1] + ":"), " " + spoken[2]) : el("p", {}, line);
+  }));
+  const head = prompt == null ? el("p", { class: "aside" }, "Meanwhile") : el("p", { class: "said" }, prompt);
+  return el("article", { class: prompt == null ? "turn meanwhile" : "turn" }, head, told, when ? el("span", { class: "when" }, when) : null);
+}
+
+const storyNode = line => turnNode(line.kind === "meanwhile" ? null : line.prompt, line.narration, line.time);
+let storyLines = 0;
+
+async function catchUp() {
+  let lines;
+  try { lines = await api(`/games/${game}/story`); } catch { return; }
+  const fresh = lines.slice(storyLines).filter(line => line.kind === "meanwhile");
+  storyLines = lines.length;
+  if (!fresh.length) return;
+  const nodes = fresh.map(storyNode);
+  nodes.forEach(node => node.classList.add("fresh"));
+  $("story").append(...nodes);
+  if (view === "story") scrollDown();
 }
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 function scrollDown(behavior = calm.matches ? "instant" : "smooth") { $("story").scrollTo({ top: $("story").scrollHeight, behavior }); }
+const wide = matchMedia("(min-width: 761px)");
+function showInput(behavior = calm.matches ? "instant" : "smooth") {
+  if (wide.matches && !$("act").hidden && $("act").getBoundingClientRect().bottom > innerHeight) $("act").scrollIntoView({ block: "end", behavior });
+}
 
 async function showGame(id) {
   game = id;
@@ -240,56 +365,167 @@ async function showGame(id) {
   $("worlds").hidden = true;
   $("play").hidden = false;
   $("story").replaceChildren();
+  $("labels").replaceChildren();
   $("world-name").textContent = "";
   $("time").textContent = "";
+  hint();
+  setShot(null);
+  painting(null);
   let turns;
   try { turns = await api(`/games/${id}/story`); }
   catch (e) {
     $("act").hidden = true;
+    $("here").replaceChildren();
     return $("story").replaceChildren(el("p", { class: "empty" }, `This game could not be opened (${e.message}). `, el("a", { href: "#" }, "Choose a world"), " to start a new one."));
   }
   $("act").hidden = false;
-  $("story").append(...turns.map(t => turnNode(t.prompt, t.narration, t.time)));
+  storyLines = turns.length;
+  $("story").append(...turns.map(storyNode));
   scrollDown("instant");
-  document.fonts.ready.then(() => scrollDown("instant"));
+  document.fonts.ready.then(() => { scrollDown("instant"); showInput("instant"); });
+  if (turns.length) watchImage();
   await refreshHere();
+  if (game === id && turns.length) await catchUp();
   if (!turns.length) play("look around");
-  else $("prompt").focus();
+  else $("prompt").focus({ preventScroll: true });
+}
+
+function tag(text, kind, phrase, title) {
+  const button = el("button", { type: "button", class: "tag " + kind, title: title || text }, text);
+  button.onclick = () => {
+    const input = $("prompt");
+    input.value = phrase + " ";
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  };
+  button.onmouseenter = button.onfocus = () => hint(capital(phrase));
+  button.onmouseleave = button.onblur = () => hint();
+  return button;
 }
 
 async function refreshHere() {
   const here = $("here");
-  here.replaceChildren(el("p", { class: "waiting" }, "Elsewhere, time passes…"));
+  if (!here.querySelector(".card")) here.replaceChildren(el("p", { class: "waiting" }, "Elsewhere, time passes…"));
+  $("labels").replaceChildren(el("span", { class: "quiet" }, "Elsewhere, time passes…"));
   let s;
   try { s = await api(`/games/${game}/state`); }
-  catch (e) { return here.replaceChildren(el("p", { class: "waiting" }, `Could not read where you are: ${e.message}`)); }
+  catch (e) {
+    $("labels").replaceChildren();
+    return here.replaceChildren(el("p", { class: "waiting" }, `Could not read where you are: ${e.message}`));
+  }
   $("time").textContent = s.time;
-  $("world-name").textContent = document.title = s.world;
+  document.title = s.world;
+  $("world-name").replaceChildren(s.world, el("span", {}, " · " + s.place.name));
   const within = [...s.within].sort((a, b) => a.depth - b.depth).map(p => p.name).join(", in ");
   const items = s.items.filter(i => !i.hidden);
-  const section = (title, entries, empty) => [el("h3", {}, title), entries.length ? el("ul", {}, ...entries) : el("p", { class: "waiting" }, empty)];
   people = s.npcs;
   const me = s.player;
-  $("prompt").placeholder = `What do you do, ${me.name.split(" ")[0]}?`;
-  $("prompt").setAttribute("aria-label", $("prompt").placeholder);
+  $("ask").textContent = `What do you do, ${me.name.split(" ")[0]}?`;
+  const exits = s.exits.map((x, n) => {
+    const details = [x.minutes != null ? `${x.minutes} min` : null, x.locked ? "locked" : null].filter(Boolean).join(", ");
+    const door = x.door ? `${x.door}${x.locked ? ", locked" : ""}` : "";
+    return tag(`→ ${x.name}${details ? ", " + details : ""}`, "exit" + (n ? "" : " first"), `go to ${the(x.name)}`, door ? `${x.name}, through the ${door}` : x.name);
+  });
+  $("labels").replaceChildren(
+    ...s.people.map(p => tag(who(p), p.known ? "known" : "stranger", `talk to ${the(who(p))}`, p.looks || p.description)),
+    ...items.map(i => tag(i.name, "thing", `look at ${the(i.name)}`, i.looks || i.description)),
+    ...exits);
+  // Money and other counts are plain number properties on the player (coins: 3), not items.
+  const counts = Object.entries(me).filter(([k, v]) => typeof v === "number" && k !== "age")
+    .map(([k, v]) => el("span", { class: "coin" }, `${v} ${k.replace(/_/g, " ")}`));
+  const carried = me.carries.map(i => {
+    const use = el("button", { type: "button", title: i.looks || i.description || i.name }, el("span", {}, i.name));
+    use.onclick = () => { $("prompt").value = `use ${the(i.name)} `; $("prompt").focus(); };
+    use.onmouseenter = use.onfocus = () => hint(`Use ${the(i.name)}`);
+    use.onmouseleave = use.onblur = () => hint();
+    return el("li", {}, use);
+  });
+  const blanks = Math.max(8, Math.ceil(carried.length / 4) * 4) - carried.length;
+  const reason = me.reason || me.description;
+  const why = reason ? el("p", { class: "why", title: reason }, reason) : null;
+  if (why) why.onclick = () => why.classList.toggle("open");
   here.replaceChildren(
-    el("section", { class: "you" }, el("h2", {}, `You are ${me.name}`), me.role ? el("p", { class: "role" }, capital(me.role)) : null,
-      el("p", { class: "why" }, me.reason || me.description)),
-    el("h2", {}, s.place.name),
-    el("p", { class: "place" }, s.place.description),
-    within ? el("p", { class: "within" }, "In " + within) : null,
-    ...section("People here", s.people.map(p => el("li", {}, who(p))), "Nobody else is here."),
-    ...section("Things here", items.map(i => el("li", {}, i.name)), "Nothing you can see."),
-    ...section("Ways out", s.exits.map(x => el("li", {}, x.name,
-      el("small", {}, [x.minutes != null ? `${x.minutes} min walk` : null, x.door ? `${x.door}${x.locked ? ", locked" : ""}` : null].filter(Boolean).join(", ")))), "No way out."),
-    // Money and other counts are plain number properties on the player (coins: 3), not items.
-    ...section("You carry", [...Object.entries(s.player).filter(([, v]) => typeof v === "number").map(([k, v]) => el("li", {}, `${v} ${k.replace(/_/g, " ")}`)),
-      ...s.player.carries.map(i => el("li", {}, i.name))], "Nothing."));
+    el("section", { class: "card", "aria-label": "You" }, face(me.name, s.portrait),
+      el("div", { class: "who" }, el("div", { class: "name" }, el("h3", {}, me.name), ...counts),
+        me.role ? el("p", { class: "role" }, capital(me.role)) : null, why)),
+    el("section", { class: "pack" },
+      el("h2", {}, "Inventory", el("small", {}, carried.length ? `${carried.length} ${carried.length === 1 ? "thing" : "things"}` : "empty hands")),
+      el("ul", { class: "inventory", "aria-label": "You carry" }, ...carried,
+        ...Array.from({ length: blanks }, () => el("li", { class: "none", "aria-hidden": "true" })))),
+    el("section", { class: "where" }, el("h2", {}, "Here"), el("h3", {}, s.place.name), el("p", {}, s.place.description),
+      within ? el("p", { class: "within" }, "In " + within) : null,
+      s.people.length ? null : el("p", { class: "within" }, "Nobody else is here.")));
+}
+
+function face(name, portrait) {
+  const box = el("div", { class: "face", "aria-hidden": "true" }, name.split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase());
+  if (portrait?.file) box.replaceChildren(el("img", { src: `/api/games/${game}/images/${portrait.file}`, alt: "" }));
+  else if (portrait?.status === "pending") watchPortrait();
+  return box;
+}
+
+let portraitWatch = 0;
+async function watchPortrait() {
+  const id = game, mine = ++portraitWatch;
+  for (let n = 0; n < 40 && id === game && mine === portraitWatch; n++) {
+    await new Promise(done => setTimeout(done, 1500));
+    let p;
+    try { p = await api(`/games/${id}/portrait`); } catch { return; }
+    if (p.status !== "ready") { if (p.status === "pending") continue; return; }
+    const img = el("img", { alt: "" });
+    img.onload = () => { const box = document.querySelector("#here .face"); if (box && id === game) box.replaceChildren(img); };
+    img.src = `/api/games/${id}/images/${p.file}`;
+    return;
+  }
+}
+
+let shown = null;
+let watching = 0;
+
+function setShot(file) {
+  if (file === shown) return;
+  shown = file;
+  const img = $("shot");
+  if (!file) { img.hidden = true; img.removeAttribute("src"); return; }
+  const next = new Image();
+  next.onload = () => {
+    if (shown !== file) return;
+    img.src = next.src;
+    img.hidden = false;
+    if (!calm.matches) img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: "ease-out" });
+  };
+  next.onerror = () => { if (shown === file) { shown = null; img.hidden = true; } };
+  next.src = `/api/games/${encodeURIComponent(game)}/images/${encodeURIComponent(file)}`;
+}
+
+function painting(status, error) {
+  const note = $("paint");
+  note.hidden = status !== "pending" && status !== "failed";
+  note.textContent = status === "pending" ? "painting the scene…" : "no picture this time";
+  note.title = error || "";
+}
+
+async function watchImage() {
+  const mine = ++watching, id = game, until = Date.now() + 150000;
+  while (mine === watching && id === game) {
+    let s = null;
+    try { s = await api(`/games/${id}/image`); } catch {}
+    if (mine !== watching || id !== game) return;
+    if (s) {
+      painting(s.status, s.error);
+      if (s.status === "ready" || (s.status === "pending" && s.file && !shown)) setShot(s.file);
+      if (s.status === "failed" || s.status === "none") setShot(null);
+      if (s.status !== "pending") return;
+    }
+    if (Date.now() > until) return painting(null);
+    await new Promise(resolve => setTimeout(resolve, 1500));
+  }
 }
 
 async function play(prompt) {
   if (busy) return;
   busy = true;
+  const id = game;
   if (view === "graph") setView("story");
   $("prompt").disabled = $("send").disabled = true;
   $("prompt").value = "";
@@ -300,10 +536,12 @@ async function play(prompt) {
   scrollDown();
   const started = Date.now();
   const tick = setInterval(() => node.querySelector(".told p").textContent = `Playing your turn, ${Math.round((Date.now() - started) / 1000)} s`, 1000);
+  let played = false;
   try {
     const result = await api(`/games/${game}/turn`, { prompt });
     lastChanged = result.changed;
     turnsPlayed++;
+    played = true;
     const done = turnNode(prompt, result.narration);
     done.classList.add("fresh");
     node.replaceWith(done);
@@ -315,17 +553,20 @@ async function play(prompt) {
     clearInterval(tick);
     busy = false;
     $("prompt").disabled = $("send").disabled = false;
-    $("prompt").focus();
+    $("prompt").focus({ preventScroll: true });
     scrollDown();
+    showInput();
   }
+  if (played) watchImage();
   await refreshHere();
+  if (played && game === id) await catchUp();
 }
 
 /* The graph: the world as the narrator keeps it, or one person's mind */
 
 const SVG = "http://www.w3.org/2000/svg";
-const COLORS = { World: "#93a3a1", Place: "#6fa79b", Character: "#d4879c", Player: "#ebe4d2", Item: "#8fa8d8", Group: "#9cc27f",
-  Event: "#b49ad6", Self: "#ebe4d2", Memory: "#7d8f99", Goal: "#9cc27f", Routine: "#5f8f86" };
+const COLORS = { World: "#a99bbd", Place: "#6fb7a3", Character: "#e38fa6", Player: "#f3e9d2", Item: "#8fb0e8", Group: "#a6d27f",
+  Event: "#c4a0f0", Self: "#f3e9d2", Memory: "#8f86a6", Goal: "#a6d27f", Routine: "#5f9f8e" };
 const RADIUS = { World: 10, Place: 9, Self: 11, Player: 10, Character: 9, Item: 6, Memory: 5, Routine: 5, Goal: 6 };
 const kind = n => ["Player", "Self"].find(l => n.labels.includes(l)) || n.labels[0] || "Node";
 const radius = n => RADIUS[kind(n)] || 7;
@@ -336,14 +577,14 @@ const edgeKey = e => `${e.source}|${e.type}|${e.target}`;
 const TIMES = new Set(["at", "seen", "minute", "meanwhile_at"]);
 const two = n => String(n).padStart(2, "0");
 const clock = m => m < 0 ? "before day 1" : `day ${Math.floor(m / 1440) + 1}, ${two(Math.floor(m % 1440 / 60))}:${two(m % 60)}`;
-const shown = (k, v) => TIMES.has(k) && typeof v === "number" ? clock(v) : typeof v === "object" ? JSON.stringify(v) : String(v);
+const shownValue = (k, v) => TIMES.has(k) && typeof v === "number" ? clock(v) : typeof v === "object" ? JSON.stringify(v) : String(v);
 
-let view = "story";       // story or graph
-let target = "world";     // world or npc:<id>
-let people = [];          // the game's NPCs, from /state
-let lastChanged = null;   // the last turn's `changed`, for the world graph
+let view = "story";
+let target = "world";
+let people = [];
+let lastChanged = null;
 let turnsPlayed = 0;
-let graphs = {};          // per target: node positions, what was seen last time, what changed, zoom, chosen node
+let graphs = {};
 let drawing = 0;
 
 function svg(tag, attrs = {}, ...children) {
@@ -361,9 +602,11 @@ function hash(text) {
 
 function setView(next) {
   view = next;
+  $("play").classList.toggle("graphing", next === "graph");
   $("story").hidden = next !== "story";
   $("graph").hidden = next !== "graph";
   $("view").setAttribute("aria-pressed", next === "graph");
+  $("view").textContent = next === "graph" ? "Story" : "Graph";
   if (next === "graph") { drawTargets(); drawGraph(); }
   else scrollDown("instant");
 }
@@ -490,7 +733,7 @@ function render(g, memo, fresh, sim) {
     const r = radius(n);
     const dot = svg("g", { class: "node" + (fresh.nodes.has(n.id) ? " fresh" : ""), tabindex: 0 },
       svg("title", {}, title(n)),
-      svg("circle", { r, fill: COLORS[kind(n)] || "#93a3a1" }),
+      svg("circle", { r, fill: COLORS[kind(n)] || "#a99bbd" }),
       svg("text", { y: r + 12, "text-anchor": "middle" }, short(title(n))));
     dot.onpointerdown = event => drag(event, n.id, dot);
     dot.ondblclick = event => { event.stopPropagation(); release(n.id); };
@@ -500,7 +743,7 @@ function render(g, memo, fresh, sim) {
   const arrow = (id, color) => svg("marker", { id, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" },
     svg("path", { d: "M0 1 L9 5 L0 9 z", fill: color }));
   const labels = svg("g");
-  root.replaceChildren(svg("defs", {}, arrow("tip", "#4a6066"), arrow("lit", "#e3a857")), svg("g", {}, ...lines), svg("g", {}, ...dots), labels);
+  root.replaceChildren(svg("defs", {}, arrow("tip", "#6b5a88"), arrow("lit", "#f2b84b")), svg("g", {}, ...lines), svg("g", {}, ...dots), labels);
   let mine = [];  // the chosen node's edges, with their index in `edges`
 
   // Put every node, edge and edge label where memo.pos says.
@@ -528,8 +771,6 @@ function render(g, memo, fresh, sim) {
     showInfo(memo.chosen && byId.get(memo.chosen), mine.map(([e]) => e), byId, choose);
   }
 
-  // Dragging a node moves it and lets the rest of the graph settle around it; it stays where it is dropped.
-  // A press without a drag chooses the node.
   // Dragging a node pins it under the pointer and warms the simulation, so its neighbours follow on their springs
   // and the rest makes room; on release it cools down and the node stays pinned where it was dropped.
   // A press without a drag chooses the node; a double click lets a pinned node go.
@@ -627,12 +868,12 @@ function showInfo(n, mine, byId, choose) {
   const close = el("button", { class: "close", type: "button", "aria-label": "Close" }, "×");
   close.onclick = () => choose(null);
   const link = id => { const name = title(byId.get(id)), b = el("button", { class: "link", type: "button", title: name }, name.length > 90 ? name.slice(0, 89) + "…" : name); b.onclick = () => choose(id); return b; };
-  const extra = e => Object.keys(e.props).length ? el("small", {}, " (" + Object.entries(e.props).map(([k, v]) => `${k.replace(/_/g, " ")} ${shown(k, v)}`).join(", ") + ")") : null;
+  const extra = e => Object.keys(e.props).length ? el("small", {}, " (" + Object.entries(e.props).map(([k, v]) => `${k.replace(/_/g, " ")} ${shownValue(k, v)}`).join(", ") + ")") : null;
   const out = mine.filter(e => e.source === n.id), into = mine.filter(e => e.target === n.id && e.source !== n.id);
   info.replaceChildren(...[close,
     el("h2", {}, title(n)),
-    el("p", { class: "labels" }, n.labels.join(", "), n.props.id ? ` · ${n.props.id}` : ""),
-    props.length ? el("dl", {}, ...props.flatMap(([k, v]) => [el("dt", {}, k.replace(/_/g, " ")), el("dd", {}, shown(k, v))])) : null,
+    el("p", { class: "labels-line" }, n.labels.join(", "), n.props.id ? ` · ${n.props.id}` : ""),
+    props.length ? el("dl", {}, ...props.flatMap(([k, v]) => [el("dt", {}, k.replace(/_/g, " ")), el("dd", {}, shownValue(k, v))])) : null,
     out.length ? el("h3", {}, "Points to") : null,
     out.length ? el("ul", {}, ...out.map(e => el("li", {}, el("b", {}, e.type), " ", link(e.target), extra(e)))) : null,
     into.length ? el("h3", {}, "Pointed to by") : null,
@@ -644,7 +885,7 @@ function drawLegend(g, fresh) {
   g.nodes.forEach(n => counts[kind(n)] = (counts[kind(n)] || 0) + 1);
   const changed = g.nodes.filter(n => fresh.nodes.has(n.id)).length + g.edges.filter(e => fresh.edges.has(edgeKey(e))).length;
   $("legend").replaceChildren(
-    ...Object.entries(counts).map(([k, c]) => el("span", {}, el("i", { style: `background:${COLORS[k] || "#93a3a1"}` }), `${k} ${c}`)),
+    ...Object.entries(counts).map(([k, c]) => el("span", {}, el("i", { style: `background:${COLORS[k] || "#a99bbd"}` }), `${k} ${c}`)),
     el("span", {}, `${g.edges.length} relationships`),
     changed ? el("span", {}, el("i", { class: "ring" }), `${changed} changed since you last looked`) : "");
 }

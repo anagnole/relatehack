@@ -224,7 +224,7 @@ def check_places(target):
         unsure = sorted(i for i in parents - {None} if by_id[i]["in"] is not None and "enclosed" not in by_id[i])
         if unsure:
             raise Bad(f"say enclosed true or false for {', '.join(unsure)}: every place with places inside it, except the top place")
-        links, pairs, keys = [], set(), {}
+        links, pairs, keys, walled = [], set(), {}, []
         for r in data["routes"]:
             a, b = r["from"], r["to"]
             for end in (a, b):
@@ -232,15 +232,17 @@ def check_places(target):
                     raise Bad(f"route {a} -> {b}: {end!r} is not a place")
             if a == b:
                 raise Bad(f"route from {a} to itself")
-            for end in (a, b):
-                if end in parents and by_id[end].get("enclosed"):
-                    raise Bad(f"route {a} - {b} ends at {end}, which has rooms inside it; the route goes to the room you enter it by")
+            inside = next((end for end in (a, b) if end in parents and by_id[end].get("enclosed")), None)
+            if inside:
+                walled.append(f"route {a} - {b} ends at {inside}, which has rooms inside it; the route goes to the room you enter it by")
+                continue
             crossed = walls(by_id, a, b)
             if len(crossed) > 1:
-                raise Bad(
+                walled.append(
                     f"route {a} - {b} goes through the walls of {' and '.join(crossed)}; a route passes through one outer wall at most: "
                     "from just outside a building into the room you enter it by. Two buildings connect over the street, yard or ground between them"
                 )
+                continue
             if frozenset((a, b)) in pairs:
                 continue
             pairs.add(frozenset((a, b)))
@@ -261,8 +263,12 @@ def check_places(target):
         standing = list(dict.fromkeys([i for i in by_id if i not in parents] + [end for l in links for end in (l["a"], l["b"])]))
         reached = reach(standing[0], links)
         cut_off = [i for i in standing if i not in reached]
+        if cut_off and walled:
+            raise Bad(f"{walled[0]}. Without that route {', '.join(cut_off)} cannot be reached")
         if cut_off:
             raise Bad(f"no route from {standing[0]} to {', '.join(cut_off)}; every place with nothing inside it must be reachable over routes")
+        for reason in walled:
+            dropped(reason.split(";")[0])
         return {
             "name": str(world["name"]),
             "slug": str(world.get("slug") or world["name"]),
@@ -346,6 +352,22 @@ def check_events(w, count):
     return check
 
 
+def routine_place(w, npc, place, what):
+    place = str(place or "")
+    if place not in w["places"]:
+        place = max((p for p in w["places"] if place.startswith(p + "_")), key=len, default=place)
+    if place in w["standing"] or place not in w["places"]:
+        return place
+    inside = [x for x in w["standing"] if place in above(w["places"], x)]
+    if not inside:
+        return place
+    beds = [x for x in inside if re.search(r"bed|sleep|cubicul|quarters|chamber|loft|bunk", f"{x} {w['places'][x]['name']}", re.I)]
+    if beds and re.search(r"sleep|bed|night|rest", what, re.I):
+        return beds[0]
+    here = w["characters"][npc]["at"]
+    return here if here in inside else inside[0]
+
+
 def check_mind(w, npc):
     def check(data):
         others = set(w["characters"]) - {npc}
@@ -376,6 +398,7 @@ def check_mind(w, npc):
             raise Bad(f"{npc} took part in {', '.join(missing)} but has no memory of it; add one memory per event with event set")
         routine = []
         for r in data["routine"]:
+            r["place"] = routine_place(w, npc, r.get("place"), str(r.get("what") or ""))
             if r.get("place") not in w["standing"]:
                 dropped(f"{npc}'s routine {r.get('what')!r} at {r.get('place')!r}")
                 continue
@@ -405,14 +428,27 @@ def check_mind(w, npc):
     return check
 
 
+def open_area(w):
+    links = [link for link in w["routes"] if not link["props"].get("locked")]
+    best = set()
+    for place in w["standing"]:
+        if place not in best:
+            area = reach(place, links)
+            best = area if len(area) > len(best) else best
+    return best
+
+
 def check_player(w):
     def check(data):
         p = data["player"]
         if p["at"] not in w["standing"]:
             raise Bad(f"the player is at {p['at']!r}, which is not a place people can stand in")
-        if not any(c["at"] == p["at"] for c in w["characters"].values()):
-            occupied = sorted({c["at"] for c in w["characters"].values()})
-            raise Bad(f"nobody is at {p['at']}; start the player where someone is now: {', '.join(occupied)}")
+        free = open_area(w)
+        fits = sorted({c["at"] for c in w["characters"].values()} & free) or sorted(free)
+        if p["at"] not in free:
+            raise Bad(f"{p['at']} is behind a locked door; start the player where they can walk out without a key and someone is now: {', '.join(fits)}")
+        if not any(c["at"] == p["at"] for c in w["characters"].values()) and fits != sorted(free):
+            raise Bad(f"nobody is at {p['at']}; start the player where someone is now: {', '.join(fits)}")
         items = data.get("items") or []
         unique([i["id"] for i in items], ids(w) | RESERVED, "item")
         player = node({**p, "id": "player"}, at=p["at"], role=str(p.get("role") or ""), reason=str(p.get("reason") or ""))
@@ -710,6 +746,7 @@ def new_game(setting, size="small", npc_count=4, timings=None):
         types = sorted({r["type"] for r in w["relations"]})
         prompt = fill(
             prompts.PLAYER, setting=setting, world=world, day=day, time=time_of_day, standing=", ".join(w["standing"]),
+            locked=", ".join(sorted(set(w["standing"]) - open_area(w))) or "none",
             people=people_lines(w), items=item_lines(w), events=event_lines(w, w["events"].values()), types=", ".join(types) or "none",
         )
         player = ask("4 player", prompt, check_player(w), timings)

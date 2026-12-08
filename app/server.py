@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from app import image
 from engine import narrator, store
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -19,6 +20,7 @@ NPC_NAMES ="MATCH (c:Character) WHERE c.id IN $ids RETURN c.id AS id, c.name AS 
 
 # Relate connections only work on the thread that opened them, so every engine call runs on this one thread.
 engine = ThreadPoolExecutor(max_workers=1)
+OFF_ENGINE = {image.scene, image.image_path, image.portrait}
 
 
 def check(game_id):
@@ -43,9 +45,13 @@ def games():
     found = []
     for path in sorted(p for p in store.SAVES.iterdir() if (p / "world.rl").exists()):
         game_id = path.name
-        world = reading(game_id, lambda npcs: store.plain(store.store(game_id).execute(WORLD).data()[0]))
+        try:
+            world = reading(game_id, lambda npcs: store.plain(store.store(game_id).execute(WORLD).data()[0]))
+        except Exception as e:
+            print(f"skipping saves/{game_id}: {e}", file=sys.stderr)
+            continue
         source = (path / "from").read_text().strip() if (path / "from").exists() else None
-        found.append({"id": game_id, **world, "time": narrator.now(world["minute"]), "from": source, "turns": len(story(game_id))})
+        found.append({"id": game_id, **world, "time": narrator.now(world["minute"]), "from": source, "turns": len(image.turns(game_id))})
     fresh = {g["name"]: g["id"] for g in found if not g["from"] and not g["turns"]}
     for g in found:
         if not g["from"] and g["turns"]:
@@ -69,7 +75,9 @@ def state(game_id):
         db = store.store(game_id)
         names = store.plain(db.execute(NPC_NAMES, {"ids": npcs}).data())
         world = db.execute(WORLD).data()[0]["name"]
-        return {"world": world, "time": narrator.now(here["minute"]), **here, "npcs": names}
+        looks = here["player"].get("looks") or here["player"].get("description")
+        face = image.portrait(game_id, image.portrait_prompt(here.get("art_style") or "", looks) if looks else None)
+        return {"world": world, "time": narrator.now(here["minute"]), **here, "npcs": names, "portrait": face}
 
     return reading(game_id, read)
 
@@ -89,7 +97,10 @@ def story(game_id):
 def turn(game_id, prompt):
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 1000:
         raise ValueError("prompt must be 1 to 1000 characters")
-    return narrator.play_turn(game_id, prompt.strip())
+    result = narrator.play_turn(game_id, prompt.strip())
+    number = len(image.turns(game_id))
+    image.start(game_id, number, result["image_prompt"])
+    return {**result, "turn": number}
 
 
 def route(method, parts, query, body):
@@ -108,6 +119,12 @@ def route(method, parts, query, body):
             return story, (game_id,)
         if method == "POST" and what == "turn":
             return turn, (game_id, body.get("prompt"))
+        if method == "GET" and what == "image":
+            return image.scene, (game_id,)
+        if method == "GET" and what == "portrait":
+            return image.portrait, (game_id,)
+    if method == "GET" and len(parts) == 4 and parts[0] == "games" and parts[2] == "images":
+        return image.image_path, (check(parts[1]), parts[3])
     raise LookupError(f"no route {method} /api/{'/'.join(parts)}")
 
 
@@ -126,7 +143,10 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(length) or "{}") if method == "POST" else {}
             fn, args = route(method, url.path[5:].strip("/").split("/"), parse_qs(url.query), body)
-            self.send(200, engine.submit(fn, *args).result())
+            result = fn(*args) if fn in OFF_ENGINE else engine.submit(fn, *args).result()
+            if isinstance(result, Path):
+                return self.send(200, result.read_bytes(), mimetypes.guess_type(result.name)[0] or "application/octet-stream")
+            self.send(200, result)
         except (FileNotFoundError, LookupError) as e:
             self.send(404, {"error": str(e)})
         except (ValueError, AttributeError) as e:

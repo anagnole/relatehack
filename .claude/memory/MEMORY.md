@@ -1,4 +1,4 @@
-- [Relatehack context](relatehack_context.md): Leonidas + Christos, deadline Sat 12 Dec 04:00 Athens; idea and engine design decided 7 Dec, tasks 1 (store, sample), 2 (generator, OpenRouter client), 3 (narrator turn) and 4 (NPC agents) built, app steps 1 to 3 (server, page, graph panel) built; Devpost read via Chrome
+- [Relatehack context](relatehack_context.md): Leonidas + Christos, deadline Sat 12 Dec 04:00 Athens; idea and engine design decided 7 Dec, tasks 1 to 4 built, app steps 1 to 3 built, restyle (design 05) and fal images added 8 Dec; Devpost read via Chrome
 - [Keep memory current](feedback_keep_memory_current.md): update CLAUDE.md and memory in the same turn as any decision
 - [Hackathon-sized](feedback_hackathon_sized.md): smallest thing that works, few short files
 - [No self-commit](feedback_no_self_commit.md): never git commit or push on your own; leave changes for the user

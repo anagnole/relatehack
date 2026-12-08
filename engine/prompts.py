@@ -41,7 +41,7 @@ Keys the map's locked doors need:
 $keys
 
 Add the people, groups and items.
-- Exactly $npcs characters, the people the player will meet. Do not add the player. Each has a name, a description (who they are, what they look like, one memorable detail) and "at", where they are right now: one of the places people can stand in.
+- Exactly $npcs characters, the people the player will meet. Do not add the player. Each has a name, a description (who they are, what they look like, one memorable detail) and "at", where they are right now: one of the places people can stand in. Descriptions are in the third person and never say you or your: the player is made in a later step, so a tie to them is told from this character's side ("her son is just out of prison").
 - $groups groups: families, guilds, gangs, crews, councils. "members" are character ids.
 - About $items items: tools, weapons, food, vehicles, valuables, keys, letters. Each is either "at" a place or "held_by" a character, the other one null. Make a few of them matter: something stolen, hidden, promised or wanted by two people. Every key listed above is one of the items, with exactly that id and kind key, held by whoever would carry it (the owner, a keeper) or hidden somewhere. Nobody is shut behind a locked door without its key.
 - Relations tie people, places, items and groups together. Free types in UPPER_SNAKE_CASE: OWNS, WORKS_AT, LIVES_AT, MARRIED_TO, PARENT_OF, KNOWS {as} (between people), KNOWS_ABOUT (someone knows a secret about a thing or place), OWES {amount}, RIVAL_OF, LOVES, SUSPECTS. Not IN, LEADS_TO, AT, HAS, MEMBER_OF or INVOLVED_IN; those come from the fields above. Give every character two relations or more, and plant tension: a debt, a secret, a rivalry, a crime nobody has solved.
@@ -126,6 +126,7 @@ World: $world
 Now: day $day, $time.
 
 Places people can stand in: $standing
+Behind locked doors: $locked
 
 People:
 $people
@@ -138,7 +139,7 @@ $events
 
 Make the player character, id "player". Keep to the facts above: where things and people are, who holds what.
 - If the setting says who the player is, use that. Otherwise give them a role that fits the setting.
-- A name, a description (who they are and what they look like, saying plainly man, woman, boy or girl and their age; the setting may already say), the role, a reason to be here today, and "at": where they start, one of the places people can stand in where at least one of the people above is right now, so the first scene has someone in it, and close to trouble.
+- A name, a description in the third person (who they are and what they look like, saying plainly man, woman, boy or girl and their age; the setting may already say), the role, a reason to be here today, and "at": where they start, one of the places people can stand in where at least one of the people above is right now, so the first scene has someone in it, never behind a locked door, and close to trouble.
 - 1 to 3 items they carry.
 - If this world has money and its people carry some (see their props), give the player money too, in "props" under the same property name and in the same currency (coins: 12).
 - knows: everyone the player already knows by name and face, with "as" (how: "my sister", "the clerk named in my orders"). Only this list counts as knowing: the game never names a person to the player until they know them. So a boss, a creditor or a relative the player has met goes here as well as in relations. Someone who has just arrived as a stranger knows nobody: an empty list.

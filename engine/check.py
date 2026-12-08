@@ -34,10 +34,11 @@ def places_check(routes, enclosed=None):
     ]
     data = {"world": {"name": "Test", "hour": 9, "art_style": "ink"}, "places": places, "routes": routes}
     try:
-        generate.check_places(len(places))(data)
+        w = generate.check_places(len(places))(data)
     except generate.Bad as e:
         return str(e)
-    return None
+    kept = {frozenset((r["a"], r["b"])) for r in w["routes"]}
+    return [f"{r['from']} - {r['to']}" for r in routes if frozenset((r["from"], r["to"])) not in kept] or None
 
 
 def generator_checks():
@@ -50,18 +51,20 @@ def generator_checks():
     ok = places_check(base)
     show("map that keeps to its walls (rooms to rooms, through the inn's private quarters' door, entrance rooms to the street, a hut to its yard)", ok)
     assert ok is None
-    bad = places_check(base + [{"from": "cellar", "to": "forge_room", "minutes": 1}])
-    show("route from the inn's cellar straight into the smithy", bad)
-    assert "walls of inn and smithy" in bad
-    bad = places_check(base + [{"from": "street", "to": "bedroom", "minutes": 1}])
-    show("route from the street into a bedroom inside the inn's private quarters", bad)
-    assert "walls of" in bad and "quarters" in bad
-    bad = places_check(base + [{"from": "hut", "to": "taproom", "minutes": 1}])
-    show("route from a hut with no rooms straight into the taproom", bad)
-    assert "walls of inn and hut" in bad
-    bad = places_check(base + [{"from": "street", "to": "inn", "minutes": 1}])
-    show("route to a building that has rooms instead of its entrance room", bad)
-    assert "ends at inn" in bad
+    for route, what in [
+        ("cellar - forge_room", "route from the inn's cellar straight into the smithy"),
+        ("street - bedroom", "route from the street into a bedroom inside the inn's private quarters"),
+        ("hut - taproom", "route from a hut with no rooms straight into the taproom"),
+        ("street - inn", "route to a building that has rooms instead of its entrance room"),
+    ]:
+        a, b = route.split(" - ")
+        dropped = places_check(base + [{"from": a, "to": b, "minutes": 1}])
+        show(f"{what}, with the map still whole without it: dropped", dropped)
+        assert dropped == [route]
+    no_street = [r for r in base if r["to"] != "forge_room"]
+    bad = places_check(no_street + [{"from": "cellar", "to": "forge_room", "minutes": 1}])
+    show("the same cellar-to-smithy route as the smithy's only way in: retried", bad)
+    assert "walls of inn and smithy" in bad and "forge_room cannot be reached" in bad
     bad = places_check(base, enclosed={"smithy": None})
     show("a building with rooms that does not say whether it is enclosed", bad)
     assert "enclosed true or false for smithy" in bad
@@ -160,7 +163,7 @@ def main():
     assert passed == [{"npc": "pip", "saw": "player", "at": "square", "minute": start + 2}]
     pip = store.query(game, "npc:pip", "MATCH (m:Memory) WHERE m.text STARTS WITH 'I saw' MATCH (c {id: 'player'})-[s:AT]->(p) RETURN m.text AS text, m.at AS at, p.id AS seen_at, s.seen AS seen")["rows"]
     show("Pip's mind afterwards", pip)
-    assert pip == [{"text": "I saw Stranger pass through Market Square, going toward Old Bridge.", "at": start + 2, "seen_at": "square", "seen": start + 2}]
+    assert pip == [{"text": "I saw the stranger (woman of about thirty, lean) pass through Market Square, going toward Old Bridge.", "at": start + 2, "seen_at": "square", "seen": start + 2}]
     assert store.query(game, "world", "MATCH ()-[r:LEADS_TO]-(:Place {id: 'mill'}) RETURN count(r) AS n")["rows"] == [{"n": 1}]
     assert player_at(game) == ["mill"]
 

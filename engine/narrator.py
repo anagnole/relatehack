@@ -3,6 +3,7 @@ import re
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from string import Template
 
 from engine import llm, store
@@ -12,6 +13,10 @@ HISTORY_TURNS = 5
 MAX_STEPS = 8
 MAX_MINUTES = 1440
 FIX_STEPS = 3
+PICTURE_CHARS = 950
+PICTURE_PEOPLE = 3
+OPEN_KINDS = {"street", "square", "road", "lane", "alley", "yard", "court", "dock", "quay", "pier", "wharf", "wilds", "field", "garden", "walkway", "island", "beach", "shore", "path", "market", "plaza"}
+PICTURE_TRIMS = ((5, 3, 4, 2), (4, 3, 3, 1), (4, 2, 2, 0), (3, 2, 1, 0), (3, 1, 0, 0), (2, 1, 0, 0), (1, 1, 0, 0))
 
 SURROUNDINGS = """
 MATCH (w:World), (me:Player)-[:AT]->(here:Place)
@@ -68,7 +73,7 @@ How to resolve the action:
 - Other characters decide for themselves and react after you. Do not decide what they say, think or feel. Change them only when the player's action forces it on them physically (pushed, robbed, handed something).
 - Except extras: people with extra: true have no mind of their own (passers-by, anyone you create). You play them: decide what they say and do and put it in outcome, their words in quotes. A Character you create is an extra.
 - minutes: how long the action takes, your estimate, travel included; a route's minutes are walking time, and the engine never counts less than the walk. At most 1440 (one day): a longer wait or journey stops after a day, and the player decides again.
-- event: when the action is notable, people would remember it or talk about it (talking to someone, a theft, a fight, a gift, a deal, a threat, a loud noise). Looking around, walking, waiting and thinking are not: then event is null. Never create Event nodes yourself; the engine records the event with who saw and heard it.
+- event: when the action is notable, people would remember it or talk about it (talking to someone, a theft, a fight, a gift, a deal, a threat, a loud noise). Looking around, walking, waiting and thinking are not: then event is null. Never create Event nodes yourself; the engine records the event with who saw and heard it. In the event's name and description, refer to the player by role or looks ("the pedlar"), never by name, unless the player says their name aloud in this action.
 
 When you know enough, reply with the answer, one JSON object only, no prose:
 {"possible": true, "outcome": "what really happened, plain facts, one to three sentences", "edits": [], "minutes": 5,
@@ -101,19 +106,40 @@ NARRATE_USER = """Setting: $setting
 Now: $time.
 The player typed: "$prompt"
 What really happened: $outcome$refused
-Reactions of the people who noticed, numbered: $reactions
 Where the player is now:
 $surroundings
 
 Write:
-- narration: 2 to 4 sentences, second person, present tense: what the player does and what they now see. Leave the reactions out: they follow in lines. Add nothing beyond what really happened. If the action failed, say so plainly. Tell only what happens and what the player sees and hears: no bookkeeping (coins left, what is still in whose keeping), nothing that did not happen, no rules or engine. Never reveal a hidden thing the player has not found. People with known: false are strangers to the player: never name them; describe them by their looks ("a lanky boy in a leather apron"). Words that extras (extra: true) say in what really happened go in the narration as their own line, Label: "words".
-- lines: one per reaction, in the order they happen: {"n": its number, "label": "who speaks", "does": "what they do, or empty"}. label is their name, or for a stranger a short description by looks ("The lanky boy"); once their name has been said in front of the player, in an earlier line of this turn or before, use the name. does is one or two short sentences in this story's voice: present tense, the player is "you", strangers described and not named. Their words are printed after it exactly as they said them, so never repeat or change them. Nobody else speaks; others may only glance or gesture.
-- learned: ids of the strangers whose name was said in front of the player in this turn, by themselves or by anyone else ("Oswin, shift your elbows" said to the old man teaches the player that he is Oswin); empty if none.
+- narration: 2 to 4 sentences, second person, present tense: what the player does and what they now see. The people who noticed answer after you in their own lines, so never tell what they say or do in reply, and do not say that the player waits for an answer. Add nothing beyond what really happened. If the action failed, say so plainly. Tell only what happens and what the player sees and hears: no bookkeeping (coins left, what is still in whose keeping), nothing that did not happen, no rules or engine. Never reveal a hidden thing the player has not found. People with known: false are strangers to the player: never name them; describe them by their looks ("a lanky boy in a leather apron"). Words that extras (extra: true) say in what really happened go in the narration as their own line, Label: "words".
+- learned: ids of the strangers whose name was said or shown to the player in what really happened (an extra giving their name, a name the player read); empty if none.
+- frame: one line for an illustrator, what is happening in the picture right now, seen from outside: who is doing what. Call the player $player. Only visible things; no time of day, no style.
+
+{"narration": "...", "learned": [], "frame": "..."}"""
+
+SCENE_USER = """Setting: $setting
+Now: $time.
+The player's last turn: "$prompt"
+$told
+
+While that time passed, at the player's place, $place:
+$changes
+Said and done in front of the player, numbered, in order: $lines
+Where the player is now:
+$surroundings
+
+Write what the player witnessed, told right after their last turn:
+- narration: 1 to 3 sentences, second person, present tense: who comes or goes and what the player notices, leading into the lines; do not list who is still there. If the player was asleep, only what wakes them or what they find on waking. Leave the words out: they follow in lines. Add nothing beyond what is given here. People with known: false are strangers to the player: never name them; describe them by their looks.
+- lines: one per numbered line, in order: {"n": its number, "label": "who speaks", "does": "what they do, or empty"}. label is their name, or for a stranger a short description by looks ("The lanky boy"); once their name has been said in front of the player, use the name. does is one short sentence in this story's voice: present tense, the player is "you", strangers described and not named. Their words are printed after it exactly as they said them, so never repeat or change them.
+- learned: ids of the strangers whose name was said in front of the player here; empty if none.
 - frame: one line for an illustrator, what is happening in the picture right now, seen from outside: who is doing what. Call the player $player. Only visible things; no time of day, no style.
 
 {"narration": "...", "lines": [], "learned": [], "frame": "..."}"""
+TITLES = {"The", "Old", "Young", "Mr", "Mrs", "Miss", "Master", "Mistress", "Brother", "Sister", "Father", "Mother", "Widow", "Captain"}
+WHERE = "MATCH (c:Character)-[:AT]->(p:Place) WHERE c.id IN $ids RETURN c.id AS id, c.looks AS looks, p.id AS place, p.name AS place_name"
+NAMES = "MATCH (c:Character) WHERE NOT c:Player RETURN c.id AS id, c.name AS name"
 
 _meanwhile = {}
+_scenes = {}
 
 
 def fill(template, **values):
@@ -157,7 +183,14 @@ def history(game_id):
     path = turns_file(game_id)
     lines = path.read_text().splitlines()[-HISTORY_TURNS:] if path.exists() else []
     turns = [json.loads(line) for line in lines]
-    return "\n".join(f"> {t['prompt']}\n{t['narration']}" for t in turns) or "none, this is the first turn"
+    told = (f"> {t['prompt']}\n{t['narration']}" if "prompt" in t else f"(while that time passed) {t['narration']}" for t in turns)
+    return "\n".join(told) or "none, this is the first turn"
+
+
+def last_turn(game_id):
+    path = turns_file(game_id)
+    turns = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    return next((t for t in reversed(turns) if "prompt" in t), {"prompt": "", "narration": ""})
 
 
 def ask_json(system, user, trace, label, effort=None):
@@ -291,6 +324,51 @@ def speech(label, does, says):
     return "\n".join(x for x in (does, f'{label}: "{words}"' if words else "") if x)
 
 
+def name_words(names):
+    return {w for name in names for w in re.findall(r"[A-Z][\w'-]{2,}", name or "") if w not in TITLES}
+
+
+def mentions(text, words):
+    return any(re.search(rf"\b{re.escape(w)}\b", text or "") for w in words)
+
+
+def gender(looks):
+    found = re.search(r"\b(man|woman|boy|girl)\b", (looks or "").split(",")[0].lower())
+    return found.group(1) if found else None
+
+
+def perceived(game_id, reactions, start, event, here, known):
+    world = store.store(game_id)
+    end = {r["id"]: r for r in world.execute(WHERE, {"ids": [r["id"] for r in reactions]}).data()}
+    strangers = {r["id"]: r["name"] for r in world.execute(NAMES).data() if r["id"] not in known}
+    unknown_words = name_words(strangers.values())
+    lines, named, unseen = [], [], []
+    for r in reactions:
+        at, was = end.get(r["id"], {}), start.get(r["id"], {})
+        stayed = was.get("place") in ((event or {}).get("place"), here)
+        if stayed or at.get("place") == here:
+            label = r.get("label") or ""
+            if r["id"] in known:
+                label = r["name"]
+            elif not label or mentions(label, name_words([r["name"]])):
+                label = "The " + (at.get("looks") or "stranger").split(",")[0].strip()
+            does = "" if mentions(r.get("does"), unknown_words) else r.get("does")
+            if not stayed:
+                does = f"{label} comes over from {was.get('place_name') or 'nearby'}."
+            lines.append(speech(label, does, r.get("says")))
+        elif r.get("says") and r.get("to") == "player":
+            who = gender(at.get("looks"))
+            where = at.get("place_name") or "nearby"
+            label = f"{r['name']}, from {where}" if r["id"] in known else f"A {who}'s voice from {where}" if who else f"A voice from {where}"
+            lines.append(speech(label, "", r["says"]))
+        else:
+            unseen.append(r["id"])
+            continue
+        if r.get("says"):
+            named += [x for x in r.get("named") or [] if isinstance(x, str)]
+    return lines, named, unseen
+
+
 def compose(narration, lines, reactions, known):
     parts, shown = [narration], set()
     for line in lines if isinstance(lines, list) else []:
@@ -306,35 +384,60 @@ def compose(narration, lines, reactions, known):
     return "\n\n".join(p for p in parts if p)
 
 
+def indoors(place, within):
+    if place.get("enclosed") is not None:
+        return place["enclosed"] is True
+    kind = str(place.get("kind") or "").lower()
+    if kind in ("room", "building"):
+        return True
+    if kind in OPEN_KINDS:
+        return False
+    return True if within and within[0].get("enclosed") is True else None
+
+
 def image_prompt(scene, frame):
     def looks(x):
         return (x.get("looks") or x.get("description") or x["name"]).strip().rstrip(".")
 
-    def gist(x):
-        return looks(x).split(",")[0].strip()
+    def clauses(x, n):
+        return ", ".join(re.split(r"[,.;]\s+", looks(x))[:n]).strip()
 
-    def person(c):
-        held = "; ".join(gist(i) for i in c["carries"] if not i.get("hidden"))
-        return f"{c['name']}: {looks(c)}" + (f", carrying {held}" if held else "")
+    place, within = scene["place"], sorted(scene["within"], key=lambda p: p["depth"])
+    side = {True: "Indoors, ", False: "Outdoors, ", None: ""}[indoors(place, within)]
+    where = side + place["name"] + (f" in {within[0]['name']}" if within else "")
+    def in_frame(c):
+        words = {w for w in re.findall(r"[a-z]{4,}", clauses(c, 3).lower())}
+        return (c["name"].split()[0] in frame) * 10 + sum(w in frame.lower() for w in words)
 
-    outside = sorted(scene["within"], key=lambda p: p["depth"])
-    outside = outside[:1] + outside[-1:] if len(outside) > 1 else outside
+    others = sorted(scene["people"], key=in_frame, reverse=True)
+    people = [scene["player"], *others][:PICTURE_PEOPLE]
     items = [i for i in scene["items"] if not i.get("hidden")]
-    parts = [
-        scene.get("art_style"),
-        f"Time of day: {daypart(scene['minute'])}",
-        f"Happening: {frame}",
-        f"Place: {scene['place']['name']}: {looks(scene['place'])}" + "".join(f"; inside {p['name']}, {gist(p)}" for p in outside),
-        "People: " + " | ".join(person(c) for c in [scene["player"], *scene["people"]]),
-        "Items: " + "; ".join(f"{i['name']}: {looks(i)}" for i in items) if items else None,
-    ]
-    return ". ".join(p.rstrip(".") for p in parts if p) + "."
+
+    def build(per_person, per_place, item_count, held_count):
+        def person(c):
+            held = [i["name"].lower() for i in c["carries"] if not i.get("hidden")][:held_count]
+            told = clauses(c, per_person + 2 if c is scene["player"] else per_person)
+            return f"{c['name']}: {told}" + (f", carrying {'; '.join(held)}" if held else "")
+
+        parts = [
+            scene.get("art_style"),
+            f"Time of day: {daypart(scene['minute'])}",
+            f"Happening: {frame}",
+            "People: " + " | ".join(person(c) for c in people),
+            f"Place: {where}: {clauses(place, per_place)}",
+            "Items: " + "; ".join(clauses(i, 1) for i in items[:item_count]) if items[:item_count] else None,
+        ]
+        return ". ".join(p.rstrip(".") for p in parts if p) + "."
+
+    options = [build(*trim) for trim in PICTURE_TRIMS]
+    return next((p for p in options if len(p) <= PICTURE_CHARS), options[-1])
 
 
 def wait(game_id):
     pending = _meanwhile.pop(game_id, None)
     if pending:
         pending.join()
+    return _scenes.pop(game_id, None)
 
 
 def play_turn(game_id, prompt, trace=None):
@@ -342,10 +445,10 @@ def play_turn(game_id, prompt, trace=None):
     wait(game_id)
     store.open_game(game_id)
     try:
-        result, noticed = turn(game_id, prompt, trace)
+        result, noticed, present = turn(game_id, prompt, trace)
     finally:
         store.close_game(game_id)
-    worker = threading.Thread(target=meanwhile, args=(game_id, result["minutes_passed"], list(noticed)))
+    worker = threading.Thread(target=background, args=(game_id, result["minutes_passed"], list(noticed), present))
     worker.start()
     _meanwhile[game_id] = worker
     return result
@@ -360,41 +463,107 @@ def turn(game_id, prompt, trace):
     minutes = max(walked, min(MAX_MINUTES, max(0, int(plan.get("minutes") or 0))))
     trace.append({"step": "passed", "seen": passers_by(game_id, moves, before["minute"])})
     minute = store.store(game_id).execute(ADVANCE_CLOCK, {"minutes": minutes}).data()[0]["minute"]
-    place, at = moment(plan, before, surroundings(game_id)["place"]["id"], minutes)
+    here = surroundings(game_id)
+    place, at = moment(plan, before, here["place"]["id"], minutes)
     event, noticed = record_event(game_id, plan, place, at, changed, trace)
     trace.append({"step": "noticed", "event": event, "noticed": noticed})
 
-    reactions = npc_reactions(game_id, noticed, event, changed, trace) or []
+    world = store.store(game_id)
+    known = {row["id"] for row in world.execute(KNOWN).data()}
+    start = {r["id"]: r for r in world.execute(WHERE, {"ids": list(noticed)}).data()}
+    with ThreadPoolExecutor(1) as pool:
+        telling = pool.submit(narrate, prompt, plan, refused, here, minute, trace)
+        reactions = npc_reactions(game_id, noticed, event, changed, trace) or []
+        try:
+            told = telling.result()
+        except llm.LLMError as e:
+            trace.append({"step": "narrate failed", "error": str(e)})
+            told = {"narration": plan.get("outcome") or "", "frame": prompt}
     after = surroundings(game_id)
-    known = {row["id"] for row in store.store(game_id).execute(KNOWN).data()}
-    try:
-        told = narrate(prompt, plan, refused, reactions, after, known, minute, trace)
-    except llm.LLMError as e:
-        trace.append({"step": "narrate failed", "error": str(e)})
-        told = {"narration": plan.get("outcome") or "", "frame": prompt}
-    narration = compose(str(told.get("narration") or "").strip(), told.get("lines"), reactions, known)
-    met = {c["id"] for c in after["people"]} | {r.get("id") for r in reactions}
-    learned = [x for x in told.get("learned") or [] if isinstance(x, str) and x in met and x not in known]
+    lines, named, unseen = perceived(game_id, reactions, start, event, after["place"]["id"], known)
+    if unseen:
+        trace.append({"step": "unseen", "ids": unseen})
+    narration = "\n\n".join(x for x in [str(told.get("narration") or "").strip(), *lines] if x)
+    met = {c["id"] for c in here["people"] + after["people"]} | {r.get("id") for r in reactions}
+    learned = list(dict.fromkeys(x for x in [*(told.get("learned") or []), *named] if isinstance(x, str) and x in met and x not in known))
     apply(game_id, [{"link": {"from": "player", "type": "KNOWS", "to": x}} for x in learned], changed, trace, "learned")
     picture = image_prompt(after, str(told.get("frame") or prompt).strip())
     with turns_file(game_id).open("a") as f:
         line = {"prompt": prompt, "narration": narration, "image_prompt": picture, "minutes": minutes, "minute": minute, "time": now(minute)}
         f.write(json.dumps(line) + "\n")
-    return {"narration": narration, "image_prompt": picture, "minutes_passed": minutes, "changed": unique(changed)}, noticed
+    present = {c["id"]: c for c in after["people"]}
+    return {"narration": narration, "image_prompt": picture, "minutes_passed": minutes, "changed": unique(changed)}, noticed, present
 
 
-def narrate(prompt, plan, refused, reactions, after, known, minute, trace):
+def narrate(prompt, plan, refused, here, minute, trace):
     return ask_json(
         NARRATE_SYSTEM,
         fill(
-            NARRATE_USER, setting=after["setting"], time=now(minute), prompt=prompt,
+            NARRATE_USER, setting=here["setting"], time=now(minute), prompt=prompt,
             outcome=plan.get("outcome") or "nothing happened",
             refused="".join(f"\nThe engine refused: {r}." for r in refused),
-            reactions=json.dumps([{"n": n} | r | {"known": r.get("id") in known} for n, r in enumerate(reactions, 1)]) if reactions else "none",
-            surroundings=json.dumps(after, indent=1), player=after["player"]["name"],
+            surroundings=json.dumps(here, indent=1), player=here["player"]["name"],
         ),
         trace, "narrate",
     )
+
+
+def background(game_id, minutes, reacted, present):
+    entry = meanwhile(game_id, minutes, reacted)
+    if entry and (entry.get("seen") or entry.get("moves")):
+        scene = witnessed(game_id, entry, present)
+        if scene:
+            _scenes[game_id] = scene
+
+
+def someone(c):
+    return {"id": c["id"], "name": c["name"], "known": c.get("known"), "looks": c.get("looks") or c.get("description")}
+
+
+def witnessed(game_id, entry, present):
+    trace = []
+    store.open_game(game_id)
+    try:
+        scene = surroundings(game_id)
+        there = {c["id"] for c in scene["people"]}
+        came = [someone(c) for c in scene["people"] if c["id"] not in present]
+        left = [someone(c) for cid, c in present.items() if cid not in there]
+        lines = [x | {"time": s.get("time")} for s in entry.get("seen") or [] for x in s.get("lines") or []]
+        if not (came or left or lines):
+            return None
+        known = {row["id"] for row in store.store(game_id).execute(KNOWN).data()}
+        last = last_turn(game_id)
+        changes = json.dumps({"came": came, "left": left}) if came or left else "nobody came or went"
+        numbered = [{"n": n, "known": x.get("id") in known} | {k: x[k] for k in ("id", "name", "says", "to", "does", "time") if x.get(k)} for n, x in enumerate(lines, 1)]
+        try:
+            told = ask_json(
+                NARRATE_SYSTEM,
+                fill(
+                    SCENE_USER, setting=scene["setting"], time=now(scene["minute"]), prompt=last["prompt"], told=last["narration"],
+                    place=scene["place"]["name"], changes=changes, lines=json.dumps(numbered) if numbered else "nothing",
+                    surroundings=json.dumps(scene, indent=1), player=scene["player"]["name"],
+                ),
+                trace, "scene",
+            )
+        except llm.LLMError as e:
+            trace.append({"step": "scene failed", "error": str(e)})
+            told = {}
+        narration = compose(str(told.get("narration") or "").strip(), told.get("lines"), lines, known)
+        if not narration:
+            return None
+        met = there | set(present) | {x.get("id") for x in lines}
+        named = [n for x in lines if x.get("says") for n in x.get("named") or []]
+        learned = list(dict.fromkeys(x for x in [*(told.get("learned") or []), *named] if isinstance(x, str) and x in met and x not in known))
+        store.apply_edits(game_id, [{"link": {"from": "player", "type": "KNOWS", "to": x}} for x in learned])
+        record = {
+            "kind": "meanwhile", "narration": narration, "image_prompt": image_prompt(scene, str(told.get("frame") or "").strip()),
+            "minute": scene["minute"], "time": now(scene["minute"]),
+        }
+        with turns_file(game_id).open("a") as f:
+            f.write(json.dumps(record) + "\n")
+        return record
+    finally:
+        store.close_game(game_id)
 
 
 def unique(changed):
@@ -446,6 +615,10 @@ def main():
             print(f"  minutes_passed: {result['minutes_passed']}")
             print(f"  image_prompt: {result['image_prompt']}")
             print(f"  changed: {json.dumps(result['changed'])}")
+            scene = wait(game_id)
+            if scene:
+                print(f"\n  meanwhile, {scene['time']}:\n{scene['narration']}\n")
+                print(f"  image_prompt: {scene['image_prompt']}")
     finally:
         wait(game_id)
         store.close_game(game_id)

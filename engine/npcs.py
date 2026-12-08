@@ -16,12 +16,15 @@ MEANWHILE_EVERY = 15
 MEANWHILE_STEP = 180
 MEANWHILE_STEPS = 4
 MAX_MEETINGS = 3
+MEANWHILE_MODE = "solo"
+ASK_AGAIN = 120
 RECALL_STEPS = 4
 MEMORIES = 6
 MIND_LABELS = {"Memory", "Goal", "Routine", "Character", "Place", "Item", "Group", "Event"}
 BELIEFS = ("Character", "Place", "Item", "Group", "Event")
 SELF_IDS = {"self", "me"}
-PENDING = ("approaches", "seen", "reflect")
+PENDING = ("approaches", "reflect")
+TITLES = {"Father", "Mother", "Brother", "Sister", "Captain", "Master", "Mistress", "Doctor", "Sir", "Lady", "Lord", "Old", "Young", "Madam", "Dame", "Saint", "Mrs", "Miss", "The"}
 
 SENSES = """
 MATCH (me:Character {id: $id})-[:AT]->(here:Place)
@@ -46,8 +49,14 @@ ITEMS = (
     "RETURN i.id AS id, i.name AS name, p.id AS at, c.id AS held_by, coalesce(i.hidden, false) AS hidden ORDER BY id"
 )
 MEANWHILE_AT = "MATCH (w:World) SET w.meanwhile_at = $minute"
+PLAYER = "MATCH (p:Player) RETURN p.name AS name, p.looks AS looks, p.description AS description"
+PLAYER_KNOWS = "MATCH (:Player)-[:KNOWS]->(c:Character) RETURN c.id AS id"
+LOOKS = "MATCH (c:Character) WHERE c.id IN $ids RETURN c.id AS id, c.name AS name, c.looks AS looks, c.description AS description"
 
 SELF = "MATCH (s:Self) RETURN s {.*} AS me"
+NAMED = "MATCH (c:Character {id: 'player'}) RETURN coalesce(c.named, true) AS named"
+LEARN = "MATCH (c:Character {id: 'player'}) SET c.name = $name, c.named = true"
+SPOKE = "MATCH (s:Self) SET s.spoke_to_player = $minute"
 TASKS = "MATCH (:Self)-[:WANTS]->(g:Goal) WHERE NOT coalesce(g.done, false) RETURN g {.id, .text, .when, .at} AS task ORDER BY g.id"
 ROUTINE = "MATCH (r:Routine) OPTIONAL MATCH (r)-[:AT]->(p) RETURN r {.what, .days, .from, .to, place: p.id} AS routine"
 PEOPLE = "MATCH (c:Character) WHERE c.id IN $ids OPTIONAL MATCH (:Self)-[f:FEELS]->(c) RETURN c {.*, trust: f.trust, liking: f.liking} AS person"
@@ -86,9 +95,10 @@ Your memory is a graph. To search it, reply with only {"recall": "one read-only 
 $schema
 
 When you have decided, reply with one JSON object only:
-{"says": "your words aloud, or empty", "to": "id of who you speak to, or null", "does": "what you visibly do, short, or empty", "about": ["ids of the people, places, items or events you speak of"], "world": []}
-says: only the words you say aloud right now, as you would really talk in the moment; most of the time one to three sentences. No *actions*, (directions), sounds or pauses written out in says; those go in does.
-does: what you visibly do now; something new, not a gesture you already made lately.
+{"says": "your words aloud, or empty", "to": "id of who you speak to, or null", "label": "how the player sees you", "does": "what you visibly do, short, or empty", "about": ["ids of the people, places, items or events you speak of"], "world": []}
+says: only the words you say aloud right now, as you would really talk in the moment; most of the time one to three sentences. No *actions*, (directions), sounds or pauses written out in says; those go in does. Call people only by the names you know them by.
+label: as the message below says.
+does: what you visibly do now, written the way the story tells it: one short sentence, present tense, third person, starting with your label (then he, she or they), the player is "you". People with known_to_player false are described by their looks, never named. Something new, not a gesture you already made lately.
 
 world: edits for what your own body does right now, applied in order; the engine refuses what breaks its rules:
   {"link": {"from": "$id", "type": "AT", "to": "place id"}}: walk away, only along the exits; a locked exit only if you hold its key, or open it first: {"link": {"from": "place id", "type": "LEADS_TO", "to": "place id", "set": {"locked": false}}} (you unlock it or break it), and set locked true to lock it behind you
@@ -143,6 +153,7 @@ Also on your mind:
 $recent
 Ids you know: $known
 What you did lately: $lately
+$label_rule
 
 What do you do?"""
 
@@ -176,10 +187,40 @@ Steps end at: $marks.
 Places: $places
 Routes, walking minutes: $routes
 Items: $items
-The player (id player, known to people here as $player_name) is at $player. What the player did meanwhile: $doing
+The player (id player; each person below calls them what their calls_the_player says) is at $player. What the player did meanwhile: $doing
 
 The people:
 $people"""
+
+SOLO_SYSTEM = """You are $name, a person in a narrative game world, never a narrator or an assistant. Setting: $setting
+
+Time passes while the player is elsewhere. Decide what you do in that time, from your own routine, tasks, feelings and memories only. You know only what your memories say; you do not know where anyone is unless you saw them there or it is their routine.
+
+The time is split into steps, each ending at a checkpoint given below. Give one step per checkpoint, in order: what you did by that time. Going out and coming back within one step needs no edit.
+
+Reply with one JSON object only:
+{"steps": [{"until": "the checkpoint", "edits": [], "tasks": [], "seek": null}], "summary": "one sentence: what you did"}
+
+Each step has:
+edits: world edits for your own body and what you hold, applied in order; the engine refuses what breaks its rules:
+  {"link": {"from": "$id", "type": "AT", "to": "place id"}}: walk somewhere, only along routes; several hops are fine if there is time. A locked route lets you through only if you hold its key
+  {"link": {"from": "$id", "type": "HAS", "to": "item id"}}: pick up or take an item you know is there; {"link": {"from": "item id", "type": "AT", "to": "place id"}}: put down or hide something you hold
+  {"update": {"id": "item id or $id", "set": {...}}}: work done or a visible change (a gear finished, a door mended)
+  When coins or goods change hands, change both sides by the same amount.
+  If your routine keeps you where you are, no edit.
+tasks: edits on your own tasks: {"update": {"id": "task id", "set": {"done": true}}}, {"create": {"label": "Goal", "text": "...", "when": "..."}}, {"delete": "task id"}; five open tasks at most
+seek: when a task or a feeling makes you go and find someone to talk to: {"who": "their id, or player", "purpose": "what you want from them"}, else null; the engine takes you to them and the talk is played later, so do not write it. Not the player again for something you already said to them; then wait for their answer unless something new has come up. Nobody wakes a sleeping player or walks in on them at night without a reason that cannot wait."""
+
+SOLO_USER = """Time passes from $start to $end: $minutes minutes.
+Steps end at: $marks.
+
+Places: $places
+Routes, walking minutes: $routes
+Things you know of: $items
+The player (id player, whom you know as $player_name) is at $player. What the player did meanwhile: $doing
+
+You:
+$me"""
 
 MEETING_SYSTEM = """You write one short scene between two people of a narrative game, as a neutral third party. Setting: $setting
 
@@ -305,6 +346,8 @@ def ensure(mind, world, node_id):
         return False
     props = found[0]["props"]
     belief = {"id": node_id, "name": props.get("name") or node_id, "description": props.get("looks") or props.get("description") or ""}
+    if node_id == "player":
+        belief.update(name=stranger(props), named=False)
     if "at" in props:
         belief["at"] = props["at"]
     mind.execute(f"CREATE (n:{label}) SET n = $props", {"props": belief})
@@ -477,6 +520,70 @@ def perceive(game_id, npc, senses, event, role, minute):
     return about
 
 
+def player_of(world):
+    found = rows(world, PLAYER)
+    return found[0] if found else {"name": "the player", "looks": "", "description": ""}
+
+
+def gist(person, words=2):
+    clauses = [c.strip() for c in str(person.get("looks") or person.get("description") or "").split(",") if c.strip()]
+    return ", ".join(clauses[:words])
+
+
+def stranger(player):
+    look = gist(player)
+    return f"the stranger ({look[:1].lower() + look[1:]})" if look else "the stranger"
+
+
+def name_words(name):
+    return [w for w in re.findall(r"[^\W\d_]+", str(name or "")) if len(w) > 2 and w not in TITLES]
+
+
+def says_name(text, name):
+    return any(re.search(rf"\b{re.escape(w)}\b", str(text or "")) for w in name_words(name))
+
+
+def mask(text, name, called="the stranger"):
+    text = str(text or "")
+    for w in sorted(dict.fromkeys([str(name or ""), *name_words(name)]), key=len, reverse=True):
+        if w:
+            text = re.sub(rf"\b{re.escape(w)}\b", called, text)
+    return text
+
+
+def knows_name(game_id, npc):
+    found = rows(mind_of(game_id, npc), NAMED)
+    return bool(found and found[0]["named"])
+
+
+def player_called(game_id, npc):
+    player = player_of(store.store(game_id))
+    return player["name"] if knows_name(game_id, npc) else stranger(player)
+
+
+def learn_name(game_id, npc):
+    if not has_mind(game_id, npc) or knows_name(game_id, npc):
+        return False
+    mind, world = mind_of(game_id, npc), store.store(game_id)
+    ensure(mind, world, "player")
+    mind.execute(LEARN, {"name": player_of(world)["name"]})
+    return True
+
+
+def too_soon(game_id, npc, minute):
+    spoke = rows(mind_of(game_id, npc), SELF)[0]["me"].get("spoke_to_player")
+    return spoke is not None and minute - spoke < ASK_AGAIN
+
+
+def labels(game_id, people):
+    world = store.store(game_id)
+    known = {r["id"] for r in rows(world, PLAYER_KNOWS)}
+    return {
+        r["id"]: {"label": r["name"] if r["id"] in known else (gist(r, 1)[:1].upper() + gist(r, 1)[1:] or "Someone"), "known": r["id"] in known}
+        for r in rows(world, LOOKS, ids=list(people))
+    }
+
+
 def hear(game_id, hearer, speaker, text, about, minute, importance=5):
     memory = {"label": "Memory", "text": text, "importance": importance, "about": about, "told_by": speaker}
     return apply_mind(game_id, hearer, [{"create": memory}], minute)
@@ -527,11 +634,24 @@ def mind_context(game_id, npc, concerned):
 
 def prepare(game_id, npc, role, event, minute):
     world = store.store(game_id)
+    player = player_of(world)
+    if event and role in ("did", "saw") and says_name(f"{event['name']} {event['description']}", player["name"]):
+        learn_name(game_id, npc)
+    known_name = knows_name(game_id, npc)
+    if event and not known_name:
+        event = {**event, "name": mask(event["name"], player["name"]), "description": mask(event["description"], player["name"])}
+    known = {r["id"] for r in rows(world, PLAYER_KNOWS)}
     senses = rows(world, SENSES, id=npc)[0]
+    for p in senses["people"]:
+        if p["id"] == "player":
+            p["name"] = player["name"] if known_name else stranger(player)
+        else:
+            p["known_to_player"] = p["id"] in known
     about = perceive(game_id, npc, senses, event, role, minute)
     context = mind_context(game_id, npc, list(dict.fromkeys([p["id"] for p in senses["people"]] + about)))
     context["setting"] = rows(world, WORLD)[0]["setting"]
-    return senses, context
+    context["player_knows_me"] = npc in known
+    return senses, context, event
 
 
 def remember_does(game_id, npc, lately, does):
@@ -570,14 +690,23 @@ def think(owner, game_id, npc, messages, trace):
 def event_line(event, role):
     told = f"{event['name']}: {event['description']}"
     if role == "heard":
-        return f"You heard this from {event['place_name']}, nearby: {told}"
+        return (
+            f"You heard this from {event['place_name']}, nearby: {told}\n"
+            "The player cannot see you from there; only words you say to them (to: \"player\") reach them."
+        )
     return f"You took part in this, just now: {told}" if role == "did" else f"You saw this happen here, just now: {told}"
 
 
 def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=None):
     try:
-        senses, c = owner.call(prepare, game_id, npc, role, event, minute)
+        senses, c, event = owner.call(prepare, game_id, npc, role, event, minute)
         me = c["self"]
+        looks = senses["you"].get("looks") or senses["you"].get("description") or ""
+        label_rule = (
+            f"The player knows you as {me['name']}: your label is \"{me['name']}\"."
+            if c["player_knows_me"]
+            else f"The player does not know your name: your label is a few words describing you by your looks ({looks}), like \"The lanky boy in the leather apron\"; never your name."
+        )
         player = next((p["name"] for p in senses["people"] if p["id"] == "player"), "the player")
         sought = f"You came here to find {player} (id player), who is here now. Why: {purpose}"
         happening = sought if role == "approach" else event_line(event, role) + (f"\n{sought}" if purpose else "")
@@ -590,7 +719,7 @@ def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=
             senses=json.dumps({k: senses[k] for k in ("place", "within", "people", "items", "exits", "you")}, indent=1),
             routine=json.dumps(c["routine"]), tasks=json.dumps(c["tasks"]), people=json.dumps(c["people"]),
             memories=memory_lines(c["about"]), recent=memory_lines(c["recent"]), known="; ".join(c["known"]),
-            lately="; ".join(me.get("lately") or []) or "nothing yet",
+            lately="; ".join(me.get("lately") or []) or "nothing yet", label_rule=label_rule,
         )
         answer = think(owner, game_id, npc, [{"role": "system", "content": system}, {"role": "user", "content": user}], trace)
         world = owner.call(store.apply_edits, game_id, listed(answer.get("world")), changed)
@@ -600,10 +729,16 @@ def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=
         trace.append({"step": f"{npc} failed", "error": str(e)})
         return None
     trace.append({"step": f"{npc} world", **{k: world[k] for k in ("applied", "refused", "moves")}})
+    says = spoken(answer.get("says"))
+    label = str(answer.get("label") or "").strip()
+    if c["player_knows_me"] or not label or says_name(label, me["name"]):
+        label = me["name"] if c["player_knows_me"] else (gist({"looks": looks}, 1)[:1].upper() + gist({"looks": looks}, 1)[1:] or "Someone")
+    present = [p for p in senses["people"] if p["id"] != "player"] + [{"id": npc, "name": me["name"]}]
     return {
-        "id": npc, "name": me["name"], "role": role, "says": spoken(answer.get("says")),
+        "id": npc, "name": me["name"], "label": label, "role": role, "says": says,
         "to": answer.get("to") if isinstance(answer.get("to"), str) else None,
-        "does": str(answer.get("does") or "").strip(), "about": ids(answer.get("about")),
+        "does": "" if world["refused"] else str(answer.get("does") or "").strip(), "about": ids(answer.get("about")),
+        "named": [p["id"] for p in present if says_name(says, p["name"])],
         "refused": [r["reason"] for r in world["refused"]], "happening": happening,
         "concerned": list(dict.fromkeys([p["id"] for p in c["people"]] + [p["id"] for p in senses["people"]])),
     }
@@ -635,11 +770,16 @@ def overhear(game_id, reaction, positions, event, minute):
     where = positions.get(speaker, {}).get("place")
     if not reaction["says"] or where is None:
         return []
-    to = positions.get(reaction["to"], {}).get("name") if reaction.get("to") else None
-    text = f"{reaction['name']} said" + (f" to {to}" if to else "") + f": \"{reaction['says']}\""
+    if reaction.get("to") == "player":
+        mind_of(game_id, speaker).execute(SPOKE, {"minute": minute})
+    named = says_name(reaction["says"], player_of(store.store(game_id))["name"])
     about = ([event["id"]] if event else []) + reaction["about"]
     hearers = [n for n, p in positions.items() if p["place"] == where and n != speaker and has_mind(game_id, n)]
     for hearer in hearers:
+        if named:
+            learn_name(game_id, hearer)
+        to = player_called(game_id, hearer) if reaction.get("to") == "player" else positions.get(reaction.get("to"), {}).get("name")
+        text = f"{reaction['name']} said" + (f" to {to}" if to else "") + f": \"{reaction['says']}\""
         hear(game_id, hearer, speaker, text, about, minute, {hearer: 5, None: 4}.get(reaction.get("to"), 3))
     return hearers
 
@@ -649,13 +789,12 @@ def react(game_id, noticed, event, changed=None, trace=None):
     noticed = {npc: role for npc, role in (noticed or {}).items() if has_mind(game_id, npc)} if event else {}
     pending = load_pending(game_id)
     save_pending(game_id, reflect=pending["reflect"])
-    seen = [{k: v for k, v in x.items() if v} | {"earlier": True} for scene in pending["seen"] for x in scene["lines"]]
     world = store.store(game_id)
     positions = {r["id"]: r for r in rows(world, POSITIONS)}
     here = positions.get("player", {}).get("place")
     purposes = {m["from"]: m["purpose"] for m in pending["approaches"] if positions.get(m["from"], {}).get("place") == here}
     if not noticed:
-        return seen
+        return []
     minute = event["at"] if event else rows(world, WORLD)[0]["minute"]
     if event:
         event = {**event, "place_name": next((p["place_name"] for p in positions.values() if p["place"] == event["place"]), event["place"])}
@@ -670,7 +809,7 @@ def react(game_id, noticed, event, changed=None, trace=None):
     jobs = [{k: r[k] for k in ("id", "says", "does", "about", "refused", "happening", "concerned")} | {"minute": minute} for r in reactions]
     save_pending(game_id, reflect=pending["reflect"] + jobs)
     log(game_id, {"kind": "reactions", "minute": minute, "time": now(minute), "event": event and event["id"], "reactions": reactions})
-    return seen + [{k: r[k] for k in ("id", "name", "says", "to", "does", "refused") if r.get(k)} for r in reactions]
+    return [{k: r[k] for k in ("id", "name", "label", "role", "says", "to", "does", "named", "refused")} for r in reactions]
 
 
 def brief(game_id, npc):
@@ -680,7 +819,8 @@ def brief(game_id, npc):
     return {
         "id": npc, "name": c["self"]["name"], "personality": c["self"].get("personality"), "at": status["at"],
         "holds": status["holds"], "routine": c["routine"], "tasks": c["tasks"], "feels": c["strongest"],
-        "remembers": memory_lines(c["recent"]).splitlines(),
+        "remembers": memory_lines(c["recent"]).splitlines(), "calls_the_player": player_called(game_id, npc),
+        **({"last_spoke_to_player": clock(c["self"]["spoke_to_player"])} if c["self"].get("spoke_to_player") is not None else {}),
         "the_player": {"trust": player.get("trust"), "liking": player.get("liking"), "remembers": memory_lines(c["about"][:3]).splitlines()}
         if player else "has not met the player",
     }
@@ -720,6 +860,9 @@ def settle(game_id, m, scene, minute, changed=None):
     refused = [r["reason"] for r in world["refused"]]
     told = "\n".join(f"{names[x['who']]}: " + " ".join(filter(None, [x.get("does") and f"({x['does']})", x.get("says") and f'"{x["says"]}"'])) for x in lines)
     about = list(dict.fromkeys([event_id, *(i for x in lines for i in ids(x.get("about")))]))
+    if any(says_name(x["says"], player_of(store.store(game_id))["name"]) for x in lines):
+        for x in (a, b, *bystanders):
+            learn_name(game_id, x)
     if any(x["says"] for x in lines):
         for x, other in ((a, b), (b, a)):
             hear(game_id, x, other, f"My talk with {names[other]}:\n{told}", about, minute)
@@ -797,7 +940,7 @@ def meanwhile(game_id, minutes, reacted):
         results = owner.run(tasks + [lambda: run_meanwhile(game_id, minutes, set(reacted or []), owner=owner)])
         entry = results[-1] or {}
         later = [job for scene in entry.get("meetings", []) for job in scene.pop("reflect", [])]
-        save_pending(game_id, approaches=entry.get("waiting", []), seen=entry.get("seen", []), reflect=later)
+        save_pending(game_id, approaches=entry.get("waiting", []), reflect=later)
         if jobs:
             log(game_id, {"kind": "reflections", "minute": jobs[0]["minute"], "reflections": results[:-1], "seconds": seconds(trace, "reflects")})
         return entry
@@ -824,7 +967,10 @@ def approach(owner, game_id, m, minute, trace):
 def player_doing(game_id, since):
     path = store.SAVES / game_id / "turns.jsonl"
     turns = [json.loads(line) for line in path.read_text().splitlines()[-3:]] if path.exists() else []
-    told = [f'"{t["prompt"]}" ({t["time"]}): {t["narration"][:400]}' for t in turns if t.get("minute", since + 1) > since]
+    told = [
+        (f'"{t["prompt"]}"' if t.get("prompt") else "(meanwhile)") + f' ({t.get("time")}): {str(t.get("narration") or "")[:400]}'
+        for t in turns if t.get("minute", since + 1) > since
+    ]
     return " / ".join(told) or "nothing of note"
 
 
@@ -846,8 +992,8 @@ def plan_inputs(game_id, w, last, marks, reacted):
     end = marks[-1]
     positions = {r["id"]: r for r in rows(world, POSITIONS)}
     npcs = [n for n in store.open_game(game_id) if n not in reacted and n in positions]
-    entry = {"kind": "meanwhile", "from": last, "minute": end, "time": now(end), "npcs": npcs}
-    if not npcs:
+    entry = {"kind": "meanwhile", "from": last, "minute": end, "time": now(end), "npcs": npcs, "mode": MEANWHILE_MODE}
+    if not npcs or MEANWHILE_MODE == "solo":
         return {"entry": entry, "npcs": npcs}
     player = positions.get("player", {"place": "nowhere", "name": "the player"})
     user = fill(
@@ -857,7 +1003,7 @@ def plan_inputs(game_id, w, last, marks, reacted):
             f"{r['a']} - {r['b']} {r['minutes']}" + (f" (locked, key {r['key'] or 'none'})" if r["locked"] else "") for r in rows(world, ROUTES)
         ),
         items="; ".join(f"{i['id']} ({i['name']}) " + (f"held by {i['held_by']}" if i["held_by"] else f"at {i['at']}") + (", hidden" if i["hidden"] else "") for i in rows(world, ITEMS)),
-        player=player["place"], player_name=player["name"], doing=player_doing(game_id, last),
+        player=player["place"], doing=mask(player_doing(game_id, last), player["name"], "the player"),
         people=json.dumps([brief(game_id, n) for n in npcs], indent=1),
     )
     return {"entry": entry, "npcs": npcs, "user": user}
@@ -880,10 +1026,91 @@ def apply_steps(game_id, plan, npcs, marks, cap):
         applied = store.apply_edits(game_id, listed(step.get("edits")))
         minds = {n: apply_mind(game_id, n, e, minute) for n, e in mapping(step.get("minds")).items() if n in npcs}
         positions = {r["id"]: r for r in rows(world, POSITIONS)}
-        noted += pick(listed(step.get("meetings")), npcs, positions, cap, chosen, minute)[1]
+        meetings = [mapping(m) for m in listed(step.get("meetings"))]
+        late = [m for m in meetings if m.get("with") == "player" and m.get("from") in npcs and too_soon(game_id, m["from"], minute)]
+        noted += [m | {"why": "spoke to the player too lately"} for m in late]
+        noted += pick([m for m in meetings if m not in late], npcs, positions, cap, chosen, minute)[1]
         sightings(game_id, minute)
         refused += applied["refused"] + [r for x in minds.values() for r in x["refused"]]
         done.append({"time": now(minute), "applied": applied["applied"], "moves": applied["moves"], "minds": {n: x["applied"] for n, x in minds.items()}})
+    return done, refused, chosen, noted
+
+
+def solo_inputs(game_id, w, last, marks, npcs):
+    world, end = store.store(game_id), marks[-1]
+    positions = {r["id"]: r for r in rows(world, POSITIONS)}
+    player = positions.get("player", {"place": "nowhere", "name": "the player"})
+    common = dict(
+        start=now(last), end=now(end), minutes=end - last, marks="; ".join(now(m) for m in marks),
+        places="; ".join(f"{p['id']} ({p['name']}, {p['kind']})" for p in rows(world, PLACES)),
+        routes="; ".join(
+            f"{r['a']} - {r['b']} {r['minutes']}" + (f" (locked, key {r['key'] or 'none'})" if r["locked"] else "") for r in rows(world, ROUTES)
+        ),
+        player=player["place"],
+    )
+    doing = player_doing(game_id, last)
+    items = rows(world, ITEMS)
+    prompts = {}
+    for npc in npcs:
+        me = brief(game_id, npc)
+        known = {r["id"] for r in rows(mind_of(game_id, npc), KNOWN)}
+        mine = [i for i in items if not i["hidden"] or i["held_by"] == npc or i["id"] in known]
+        prompts[npc] = (
+            fill(SOLO_SYSTEM, name=me["name"], id=npc, setting=w["setting"]),
+            fill(
+                SOLO_USER, me=json.dumps(me, indent=1), **common, player_name=me["calls_the_player"],
+                doing=doing if knows_name(game_id, npc) else mask(doing, player["name"]),
+                items="; ".join(f"{i['id']} ({i['name']}) " + (f"held by {i['held_by']}" if i["held_by"] else f"at {i['at']}") + (", hidden" if i["hidden"] else "") for i in mine),
+            ),
+        )
+    return prompts
+
+
+def solo_plan(npc, prompt, trace):
+    try:
+        return ask_json(prompt[0], prompt[1], trace, f"{npc} plans", effort="low")
+    except llm.LLMError as e:
+        return {"error": str(e)}
+
+
+def apply_solo(game_id, plans, npcs, marks, cap):
+    world = store.store(game_id)
+    names = {r["id"]: r["name"] for r in rows(world, POSITIONS)}
+    chosen, noted, refused, done = [], [], [], []
+    for i, minute in enumerate(marks):
+        step_applied, step_moves, minds, seeks = [], [], {}, []
+        for npc in npcs:
+            steps = [mapping(x) for x in listed(mapping(plans.get(npc)).get("steps"))]
+            step = steps[i] if i < len(steps) else {}
+            result = store.apply_edits(game_id, listed(step.get("edits")))
+            step_applied += result["applied"]
+            step_moves += result["moves"]
+            refused += result["refused"]
+            minds[npc] = apply_mind(game_id, npc, step.get("tasks"), minute)
+            refused += minds[npc]["refused"]
+            seek = mapping(step.get("seek"))
+            if isinstance(seek.get("who"), str) and seek["who"] != npc:
+                seeks.append((npc, seek))
+        meetings = []
+        for npc, seek in seeks:
+            positions = {r["id"]: r for r in rows(world, POSITIONS)}
+            who = seek["who"]
+            if who not in positions:
+                continue
+            if who == "player" and too_soon(game_id, npc, minute):
+                noted.append({"from": npc, "with": who, "purpose": seek.get("purpose"), "why": "spoke to the player too lately"})
+                continue
+            if positions[npc]["place"] != positions[who]["place"]:
+                result = store.apply_edits(game_id, [{"link": {"from": npc, "type": "AT", "to": positions[who]["place"]}}])
+                step_applied += result["applied"]
+                step_moves += result["moves"]
+                refused += result["refused"]
+            sought = player_called(game_id, npc) if who == "player" else names.get(who, who)
+            meetings.append({"from": npc, "with": who, "purpose": f"{names[npc]} looks for {sought}: {seek.get('purpose') or ''}"})
+        positions = {r["id"]: r for r in rows(world, POSITIONS)}
+        noted += pick(meetings, npcs, positions, cap, chosen, minute)[1]
+        sightings(game_id, minute)
+        done.append({"time": now(minute), "applied": step_applied, "moves": step_moves, "minds": {n: x["applied"] for n, x in minds.items() if x["applied"]}})
     return done, refused, chosen, noted
 
 
@@ -901,8 +1128,14 @@ def meanwhile_steps(game_id, w, last, marks, reacted, owner=None):
     try:
         if npcs:
             cap = MAX_MEETINGS + len(marks) - 1
-            plan = ask_json(fill(MEANWHILE_SYSTEM, setting=w["setting"], max=cap), inputs["user"], trace, "meanwhile", effort="low")
-            done, refused, chosen, noted = owner.call(apply_steps, game_id, plan, npcs, marks, cap)
+            if MEANWHILE_MODE == "solo":
+                prompts = owner.call(solo_inputs, game_id, w, last, marks, npcs)
+                plans = dict(zip(npcs, owner.spread([lambda n=n: solo_plan(n, prompts[n], trace) for n in npcs])))
+                done, refused, chosen, noted = owner.call(apply_solo, game_id, plans, npcs, marks, cap)
+                plan = {"summary": {n: mapping(plans[n]).get("summary") or mapping(plans[n]).get("error") for n in npcs}}
+            else:
+                plan = ask_json(fill(MEANWHILE_SYSTEM, setting=w["setting"], max=cap), inputs["user"], trace, "meanwhile", effort="low")
+                done, refused, chosen, noted = owner.call(apply_steps, game_id, plan, npcs, marks, cap)
             played = [m for m in chosen if m["with"] != "player"]
             approaches = [m for m in chosen if m["with"] == "player"]
             results = owner.spread(
@@ -910,10 +1143,18 @@ def meanwhile_steps(game_id, w, last, marks, reacted, owner=None):
                 + [lambda m=m: approach(owner, game_id, m, m["minute"], trace) for m in approaches]
             )
             scenes, spoken = results[: len(played)], results[len(played) :]
+            witnessed = [(m, s) for m, s in zip(played, scenes) if m["here"] and "exchange" in s]
+            tags = owner.call(labels, game_id, {x["who"] for _, s in witnessed for x in s["exchange"]})
             seen = [
-                {"place": s["place"], "lines": [{"id": x["who"], "name": s["names"][x["who"]], "says": x.get("says"), "does": x.get("does")} for x in s["exchange"]]}
-                for m, s in zip(played, scenes) if m["here"] and "exchange" in s
-            ] + [{"place": a["place"], "lines": [{k: a[k] for k in ("id", "name", "says", "to", "does")}]} for a in spoken if a]
+                {
+                    "place": s["place"], "minute": m["minute"], "time": now(m["minute"]),
+                    "lines": [{"id": x["who"], "name": s["names"][x["who"]], **tags.get(x["who"], {}), "says": x.get("says"), "does": x.get("does")} for x in s["exchange"]],
+                }
+                for m, s in witnessed
+            ] + [
+                {"place": a["place"], "minute": m["minute"], "time": now(m["minute"]), "lines": [{k: a[k] for k in ("id", "name", "label", "says", "to", "does", "named")}]}
+                for m, a in zip(approaches, spoken) if a
+            ]
             entry.update(
                 summary=plan.get("summary"), steps=done, moves=[m for d in done for m in d["moves"]], refused=refused,
                 meetings=scenes, approaches=[a for a in spoken if a], seen=seen, waiting=approaches, noted=noted, seconds=seconds(trace),
