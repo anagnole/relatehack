@@ -86,7 +86,7 @@ def chat(messages, tools=None, json_mode=False, model=None, effort=None, timeout
     if tools:
         raise LLMError(f"tool calls need LLM_API=openai; with {api}, ask for JSON in the reply text")
     system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
-    turns = [{"role": m["role"], "content": m["content"] or ""} for m in messages if m["role"] != "system"]
+    turns = [{"role": m["role"], "content": m["content"] if (m["content"] or "").strip() else "(empty reply)"} for m in messages if m["role"] != "system"]
     body = {"model": model or default_model, "max_tokens": MAX_TOKENS, "system": system, "messages": turns}
     if api == "claude-cli":
         body = {**body, **CLAUDE_CLI_OPTIONS, "messages": flatten(turns)}
