@@ -10,7 +10,7 @@ from pathlib import Path
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 DEFAULT_API = "openai"
 DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1017"
+DEFAULT_MODEL = "anthropic/claude-sonnet-5.5"
 APIS = ("openai", "anthropic", "claude-cli")
 MAX_TOKENS = 16000
 TIMEOUT_SECONDS = 60
@@ -69,12 +69,22 @@ def flatten(turns):
     return [{"role": "user", "content": f"The conversation so far:\n\n{earlier}\n\n[user, now]\n{turns[-1]['content']}"}]
 
 
+def filled(message):
+    if message["role"] in ("user", "assistant") and not message.get("tool_calls") and not (message.get("content") or "").strip():
+        return {**message, "content": "(empty reply)"}
+    return message
+
+
 def chat(messages, tools=None, json_mode=False, model=None, effort=None, timeout=TIMEOUT_SECONDS):
     api, base_url, key, default_model = config()
     if api == "openai":
         if not key:
             raise LLMError(f"LLM_API_KEY is not set; put it in {ENV_FILE}")
-        body = {"model": model or default_model, "messages": messages}
+        body = {"model": model or default_model, "max_tokens": MAX_TOKENS, "messages": [filled(m) for m in messages]}
+        if effort and "claude" in body["model"].lower():
+            body["verbosity"] = effort
+        elif effort:
+            body["reasoning"] = {"effort": effort}
         if tools:
             body["tools"] = tools
         if json_mode:
@@ -86,7 +96,7 @@ def chat(messages, tools=None, json_mode=False, model=None, effort=None, timeout
     if tools:
         raise LLMError(f"tool calls need LLM_API=openai; with {api}, ask for JSON in the reply text")
     system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
-    turns = [{"role": m["role"], "content": m["content"] if (m["content"] or "").strip() else "(empty reply)"} for m in messages if m["role"] != "system"]
+    turns = [{"role": m["role"], "content": filled(m)["content"]} for m in messages if m["role"] != "system"]
     body = {"model": model or default_model, "max_tokens": MAX_TOKENS, "system": system, "messages": turns}
     if api == "claude-cli":
         body = {**body, **CLAUDE_CLI_OPTIONS, "messages": flatten(turns)}
