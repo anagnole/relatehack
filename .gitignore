@@ -2,3 +2,8 @@
 .DS_Store
 .venv/
 __pycache__/
+saves/*
+!saves/.gitkeep
+!saves/sample/
+!saves/gull_cove/
+!saves/saint_brannoc_abbey/

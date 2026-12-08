@@ -10,6 +10,7 @@ from engine.generate import clock
 
 HISTORY_TURNS = 5
 MAX_STEPS = 8
+MAX_MINUTES = 1440
 FIX_STEPS = 3
 
 SURROUNDINGS = """
@@ -21,14 +22,20 @@ RETURN w.minute AS minute, w.setting AS setting, w.art_style AS art_style,
   [p = (here)-[:IN*]->(up:Place) | up {.*, depth: length(p)}] AS within,
   [(c:Character)-[:AT]->(here) WHERE c <> me | c {.*, known: exists((me)-[:KNOWS]->(c)), carries: [(c)-[:HAS]->(i:Item) | i {.*}]}] AS people,
   [(i:Item)-[:AT]->(here) | i {.*}] AS items,
-  [(here)-[r:LEADS_TO]-(x:Place) | {id: x.id, name: x.name, minutes: r.minutes}] AS exits
+  [(here)-[r:LEADS_TO]-(x:Place) | {id: x.id, name: x.name, minutes: r.minutes, door: r.door, locked: r.locked, key: r.key}] AS exits
 """
 MAP = """
-MATCH (:Player)-[:AT]->(here:Place)
+MATCH (me:Player)-[:AT]->(here:Place)
+WITH here, [(me)-[:HAS]->(k:Item) | k.id] AS keys
 MATCH (p:Place) WHERE p <> here AND NOT (p)<-[:IN]-(:Place)
-OPTIONAL MATCH path = shortestPath((here)-[:LEADS_TO*]-(p))
+OPTIONAL MATCH path = shortestPath((here)-[:LEADS_TO*]-(p)) WHERE all(r IN relationships(path) WHERE NOT coalesce(r.locked, false) OR r.key IN keys)
+WITH here, keys, p, path
+OPTIONAL MATCH shut = shortestPath((here)-[:LEADS_TO*]-(p))
 RETURN p.id AS id, p.name AS name,
-  CASE WHEN path IS NULL THEN null ELSE reduce(m = 0, r IN relationships(path) | m + coalesce(r.minutes, 1)) END AS minutes
+  CASE WHEN path IS NULL THEN null ELSE reduce(m = 0, r IN relationships(path) | m + coalesce(r.minutes, 1)) END AS minutes,
+  CASE WHEN path IS NULL AND shut IS NOT NULL THEN
+    [r IN relationships(shut) WHERE coalesce(r.locked, false) AND NOT r.key IN keys | coalesce(r.door, 'door') + ' between ' + startNode(r).id + ' and ' + endNode(r).id][0]
+  END AS locked_door
 ORDER BY minutes
 """
 CONTEXT_ONLY = ("known", "extra", "carries", "depth", "ties")
@@ -42,8 +49,8 @@ Setting: $setting
 $schema
 
 How to resolve the action:
-- Everything about the player's surroundings is given below, with every other place people can stand in and its walking minutes from here by the shortest route (null: no route, so the player cannot walk there). The player's ties (who they know, owe, work for, where they live) are in player.ties. For a move you need not look at the destination: the narration sees it afterwards. If you need more (someone elsewhere, who owns what, what lies in a place you act on), look it up: reply with only {"query": "one read-only Cypher statement"} and the next message gives you the rows. Ask one query per reply, only when you need it. Never guess an id.
-- Decide what is possible in this setting, for this character, here and now. Nobody flies, opens a locked box without a key or a tool, or reaches a place with no route. If the action is impossible or makes no sense, set possible to false, give no edits, and say why in outcome.
+- Everything about the player's surroundings is given below, with every other place people can stand in and its walking minutes from here by the shortest route (null: the player cannot get there; locked_door, when given, is the locked door in the way, which the player can walk up to but not through without its key; no locked_door means there is no route at all). The player's ties (who they know, owe, work for, where they live) are in player.ties. For a move you need not look at the destination: the narration sees it afterwards. If you need more (someone elsewhere, who owns what, what lies in a place you act on), look it up: reply with only {"query": "one read-only Cypher statement"} and the next message gives you the rows. Ask one query per reply, only when you need it. Never guess an id.
+- Decide what is possible in this setting, for this character, here and now. Nobody flies, opens a locked box or a locked door without a key or a tool, or reaches a place with no route. If the action is impossible or makes no sense, set possible to false, give no edits, and say why in outcome.
 - Do what the player typed and no more. Move the player only where their words take them. The player does not know where anyone is: if someone they speak to or act on is not here, set possible to false and say they are not here; never walk the player to them.
 - Ordinary trade at the usual price with someone whose trade it is (ale or a bed from the innkeeper, a loaf from the baker) simply happens: resolve all of it, goods and coins. What needs someone's goodwill (a favour, a loan, credit, an odd deal, a secret) waits for their answer: resolve only the asking, and they answer after you.
 - Otherwise give edits that make the graph match what happened, applied in order. Each edit is one object:
@@ -53,13 +60,14 @@ How to resolve the action:
   {"unlink": {"from": "olaf", "type": "OWES", "to": "player"}}: remove a relationship.
   {"delete": "bread"}: remove an Item or Group (eaten, burned). Anything else stays and gets updated instead.
 - AT and HAS hold one place each: link AT to move a character or put an item somewhere (it replaces the old AT, and the HAS of a carried item); link HAS from a character to pick an item up or hand it over (it replaces the old holder or place). A character moves only along LEADS_TO routes, several hops are fine; the engine refuses a move with no route.
+- A route with locked: true is a locked door (exits show it). Whoever holds its key walks through and it stays locked. Anyone else gets through only when it is opened first: when the player unlocks, picks or breaks it, or someone opens it from the other side, link the route again with set {"locked": false} before the move (and update its door if it is smashed); locking it is set {"locked": true}. Knocking is not opening: whoever is inside answers after you. When the player heads somewhere past a locked door they cannot open, the walk is possible up to the door: possible is true, move them to the place on their side of it (locked_door names both ends), give the minutes, and say in outcome that the door is locked.
 - When something changes hands, change both sides: coins leave one character and reach the other (add the property if it is missing); a thing given is linked HAS to whoever gets it.
 - A thing nobody can see (buried, under a board, in a locked chest) has hidden: true; when someone finds it, remove hidden.
 - People with known: false are strangers: the player does not know their names and may call them by how they look. When the player learns who someone is through their own action (reads it, is shown it), link {"from": "player", "type": "KNOWS", "to": "their id"}; names that others say are recorded after you.
 - Use only ids you were given or found. Keep looks current when something visible changes (someone is wounded, a door is smashed, the player puts on a cloak).
 - Other characters decide for themselves and react after you. Do not decide what they say, think or feel. Change them only when the player's action forces it on them physically (pushed, robbed, handed something).
 - Except extras: people with extra: true have no mind of their own (passers-by, anyone you create). You play them: decide what they say and do and put it in outcome, their words in quotes. A Character you create is an extra.
-- minutes: how long the action takes, your estimate, travel included; a route's minutes are walking time, a guide.
+- minutes: how long the action takes, your estimate, travel included; a route's minutes are walking time, and the engine never counts less than the walk. At most 1440 (one day): a longer wait or journey stops after a day, and the player decides again.
 - event: when the action is notable, people would remember it or talk about it (talking to someone, a theft, a fight, a gift, a deal, a threat, a loud noise). Looking around, walking, waiting and thinking are not: then event is null. Never create Event nodes yourself; the engine records the event with who saw and heard it.
 
 When you know enough, reply with the answer, one JSON object only, no prose:
@@ -208,17 +216,19 @@ def resolve(game_id, prompt, before, changed, trace):
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     plan = answer(game_id, messages, trace, "resolve", MAX_STEPS)
     if not plan.get("possible", True):
-        return plan, []
-    refused = apply(game_id, clean(plan.get("edits")), changed, trace, "edits")["refused"]
+        return plan, [], []
+    done = apply(game_id, clean(plan.get("edits")), changed, trace, "edits")
+    moves, refused = done["moves"], done["refused"]
     if refused:
         lines = "\n".join(f"{json.dumps(r['edit'])}\n  refused: {r['reason']}" for r in refused)
         messages.append({"role": "user", "content": fill(FIX, refused=lines)})
         try:
             fix = answer(game_id, messages, trace, "fix", FIX_STEPS)
-            refused = apply(game_id, clean(fix.get("edits")), changed, trace, "fixed edits")["refused"]
+            done = apply(game_id, clean(fix.get("edits")), changed, trace, "fixed edits")
+            moves, refused = moves + done["moves"], done["refused"]
         except llm.LLMError as e:
             trace.append({"step": "fix failed", "error": str(e)})
-    return plan, [r["reason"] for r in refused]
+    return plan, [r["reason"] for r in refused], moves
 
 
 def moment(plan, before, end_place, minutes):
@@ -262,6 +272,12 @@ def npc_reactions(game_id, noticed, event, changed=None, trace=None):
     from engine import npcs
 
     return npcs.react(game_id, noticed, event, changed, trace)
+
+
+def passers_by(game_id, moves, start):
+    from engine import npcs
+
+    return npcs.passers_by(game_id, moves, start)
 
 
 def meanwhile(game_id, minutes, reacted):
@@ -339,8 +355,10 @@ def turn(game_id, prompt, trace):
     changed = {"nodes": [], "edges": [], "removed": {"nodes": [], "edges": []}}
     before = surroundings(game_id)
 
-    plan, refused = resolve(game_id, prompt, before, changed, trace)
-    minutes = max(0, int(plan.get("minutes") or 0))
+    plan, refused, moves = resolve(game_id, prompt, before, changed, trace)
+    walked = sum(m["minutes"] or 0 for m in moves if m["who"] == "player")
+    minutes = max(walked, min(MAX_MINUTES, max(0, int(plan.get("minutes") or 0))))
+    trace.append({"step": "passed", "seen": passers_by(game_id, moves, before["minute"])})
     minute = store.store(game_id).execute(ADVANCE_CLOCK, {"minutes": minutes}).data()[0]["minute"]
     place, at = moment(plan, before, surroundings(game_id)["place"]["id"], minutes)
     event, noticed = record_event(game_id, plan, place, at, changed, trace)
@@ -404,6 +422,9 @@ def show_trace(trace):
             print(f"    -> {json.dumps(t['result'])[:300]}")
         elif t["step"] == "noticed":
             print(f"  noticed: {json.dumps(t['noticed'])}")
+        elif t["step"] == "passed":
+            for s in t["seen"]:
+                print(f"  {s['npc']} saw {s['saw']} pass through {s['at']} at {clock(s['minute'])}")
         elif "seconds" in t:
             print(f"  {t['step']}: {t['seconds']} s, {t['tokens']} tokens")
         else:

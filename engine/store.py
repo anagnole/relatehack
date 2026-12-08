@@ -25,13 +25,13 @@ WORLD_SCHEMA = """World graph, queried with Cypher.
 Fixed part, the engine and the app rely on it:
 - Labels: World (one node, id 'world': setting, art_style = the look of every picture, kept for the whole game, and minute = the clock, minutes since day 1 00:00), Place, Character (the player is also :Player), Item, Group (family, guild, gang, crew), Event (something that happened in public, with at = the minute it happened).
 - Every node has id (a lowercase slug, unique), name, description. Every Place, Character and Item also has looks: concrete visual facts only (a character's age, build, hair, clothes, marks; a place's materials, size, light, furnishings; an item's material, colour, size, condition). Pictures are drawn from looks, so update it when something visible changes. A new kind of thing goes in a kind property, never a new label: Place kind street/building/room, Item kind weapon/food/vehicle.
-- (Place)-[:IN]->(Place): room in building in district.
-- (Place)-[:LEADS_TO {minutes}]->(Place): a walkable route; one edge works both ways.
+- (Place)-[:IN]->(Place): room in building in district. enclosed: true on a place with walls (a building, ship, cave) that has places inside it.
+- (Place)-[:LEADS_TO {minutes, door, locked, key}]->(Place): a walkable route; one edge works both ways. door (optional) says what closes it ("oak door", "iron gate"); locked: true means it is locked now; key is the id of the Item that opens it.
 - (Character|Item|Event)-[:AT]->(Place): where it is, one place each. A carried item has HAS instead of AT.
 - (Character)-[:HAS]->(Item), (Character)-[:MEMBER_OF]->(Group).
 - (Character)-[:INVOLVED_IN {role}]->(Event): who took part in it; role is did, saw or heard.
 Free part: any other relationship between existing nodes, in UPPER_SNAKE_CASE (OWNS, WORKS_AT, MARRIED_TO, KNOWS {as}, OWES {amount}); reuse the types in use before inventing one. Any properties; health, money and the like are plain properties (wounded: true, coins: 12).
-Rules the engine enforces: a character moves only along LEADS_TO routes, otherwise the move is refused. Time is the narrator's estimate; a route's minutes are walking time, a guide."""
+Rules the engine enforces: a character moves only along LEADS_TO routes, otherwise the move is refused. A locked route lets through only someone who holds its key; anyone else needs it unlocked first (link the route again with set {locked: false}: unlocked, picked, forced, opened from the other side). Time is the narrator's estimate; a route's minutes are walking time, a guide."""
 
 MIND_SCHEMA = """Mind graph of one NPC, queried with Cypher. It holds what this NPC believes, which may differ from the world.
 - (Self {id, name, personality, voice}): one node, id = the NPC's world id; it becomes the NPC's system prompt. personality says how talkative, honest and gossipy the NPC is, which decides how news spreads.
@@ -40,13 +40,24 @@ MIND_SCHEMA = """Mind graph of one NPC, queried with Cypher. It holds what this 
 - (Character)-[:AT {seen}]->(Place) and (Character)-[:HAS {seen}]->(Item): where this NPC last saw someone and what they held; seen is the world minute.
 - (Self)-[:FEELS {trust, liking}]->(Character): each from -1 to 1.
 - (Routine {what, days, from, to})-[:AT]->(Place): where the NPC usually is; from and to are HH:MM, days in plain words ("every day but the rest day").
-- (Self)-[:WANTS]->(Goal {id, text, when, done}): a task, id task_1, task_2, ...; when is optional plain words ("tonight", "tomorrow"), done is true once it is done. Nothing expires on a timer; the NPC changes its own tasks."""
+- (Self)-[:WANTS]->(Goal {id, text, when, done, at}): a task, id task_1, task_2, ...; when is optional plain words ("tonight", "tomorrow") as of at, the world minute the task was set or last changed; done is true once it is done. Nothing expires on a timer; the NPC changes its own tasks."""
 
+OPEN = "all(r IN relationships(p) WHERE NOT coalesce(r.locked, false) OR r.key IN $keys)"
 ROUTE = (
     "MATCH (a:Place {id: $a}), (b:Place {id: $b}) "
-    "MATCH p = shortestPath((a)-[:LEADS_TO*]-(b)) "
-    "RETURN reduce(m = 0, r IN relationships(p) | m + coalesce(r.minutes, 1)) AS minutes"
+    f"MATCH p = shortestPath((a)-[:LEADS_TO*]-(b)) WHERE {OPEN} "
+    "RETURN reduce(m = 0, r IN relationships(p) | m + coalesce(r.minutes, 1)) AS minutes, "
+    "[i IN range(1, size(relationships(p)) - 1) | {place: nodes(p)[i].id, "
+    "after: reduce(m = 0, r IN relationships(p)[0..i] | m + coalesce(r.minutes, 1))}] AS via"
 )
+LOCKED_ON_ROUTE = (
+    "MATCH (a:Place {id: $a}), (b:Place {id: $b}) "
+    "MATCH p = shortestPath((a)-[:LEADS_TO*]-(b)) "
+    "UNWIND relationships(p) AS r WITH r WHERE coalesce(r.locked, false) AND NOT coalesce(r.key IN $keys, false) "
+    "RETURN startNode(r).id AS a, endNode(r).id AS b, coalesce(r.door, 'door') AS door"
+)
+HAS_ROUTE = "MATCH (:Place {id: $a})-[r:LEADS_TO]-(:Place {id: $b}) RETURN r LIMIT 1"
+KEYS = "MATCH (:Character {id: $id})-[:HAS]->(k:Item) RETURN collect(k.id) AS keys"
 NODE = "MATCH (n {id: $id}) RETURN labels(n) AS labels, properties(n) AS props"
 PLACE_OF = "MATCH ({id: $id})-[:AT]->(p:Place) RETURN p.id AS at"
 DROP_OTHER_AT = "MATCH (a {id: $a})-[r:AT]->(x) WHERE x.id <> $b DELETE r RETURN a.id AS source, x.id AS target"
@@ -228,16 +239,23 @@ def _link(db, body, changed, moves):
     if kind == "AT" and "Character" in source["labels"]:
         old = next((r["at"] for r in db.execute(PLACE_OF, {"id": a}).data()), None)
         if old and old != b:
-            minutes = route_minutes(db, old, b)
+            keys = db.execute(KEYS, {"id": a}).data()[0]["keys"]
+            minutes, via = route(db, old, b, keys)
             if minutes is None:
+                shut = db.execute(LOCKED_ON_ROUTE, {"a": old, "b": b, "keys": keys}).data()
+                if shut:
+                    doors = ", ".join(f"the {d['door']} between {d['a']} and {d['b']}" for d in shut)
+                    raise Refused(f"locked: {doors}; {a} has no key, so unlock it first (link the route with set locked false) or {a} stays at {old}")
                 raise Refused(f"no LEADS_TO route from {old} to {b}; {a} stays at {old}")
-            moves.append({"who": a, "from": old, "to": b, "minutes": minutes})
+            moves.append({"who": a, "from": old, "to": b, "minutes": minutes, "via": via})
     if kind == "AT":
         _drop(db, DROP_OTHER_AT, a, b, "AT", changed)
         _drop(db, DROP_HOLDERS, a, b, "HAS", changed)
     if kind == "HAS":
         _drop(db, DROP_OTHER_HOLDERS, a, b, "HAS", changed)
         _drop(db, DROP_ITEM_AT, a, b, "AT", changed)
+    if kind == "LEADS_TO" and "minutes" not in props and not db.execute(HAS_ROUTE, {"a": a, "b": b}).data():
+        raise Refused(f"there is no route between {a} and {b} to change; a new route needs minutes")
     pattern = "(a)-[r:LEADS_TO]-(b)" if kind == "LEADS_TO" else f"(a)-[r:{kind}]->(b)"
     db.execute(f"MATCH (a {{id: $a}}), (b {{id: $b}}) MERGE {pattern} SET r += $props", {"a": a, "b": b, "props": props})
     changed["edges"].append({"source": a, "type": kind, "target": b})
@@ -286,11 +304,13 @@ def apply_edits(game_id, edits, changed=None):
     return result
 
 
-def route_minutes(db, a, b):
+def route(db, a, b, keys=()):
+    """Walking minutes of the shortest open route from a to b, and the places passed on the way, each with the
+    minutes after setting off: (None, []) when there is no open route."""
     if a == b:
-        return 0
-    rows = db.execute(ROUTE, {"a": a, "b": b}).data()
-    return rows[0]["minutes"] if rows else None
+        return 0, []
+    rows = db.execute(ROUTE, {"a": a, "b": b, "keys": list(keys)}).data()
+    return (rows[0]["minutes"], rows[0]["via"]) if rows else (None, [])
 
 
 def notices(game_id, place, loud=False):
