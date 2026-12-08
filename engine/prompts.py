@@ -1,7 +1,7 @@
 SYSTEM = """You build worlds for a narrative game. The player types anything they want to do, a narrator runs the world, and every character remembers and reacts. The world is stored as a graph, so be concrete: real places, real objects, real ties between people.
 Reply with one JSON object only: no prose, no code fences.
 Ids are lowercase slugs (letters, digits, underscores), unique across the whole world, short and readable: 'brenna', 'old_bridge', 'ale_casks'.
-Every place, character and item has "looks" next to "description". The game's pictures are drawn from looks and nothing else, so looks holds concrete visual facts only, as detailed as you can, no feelings or history. A character's looks always starts with man, woman, boy or girl and an age (or what they are, if not human), then build, hair, face, clothes, marks ("man in his late 40s, broad, grey braided beard, leather apron over a red wool tunic, burn scar on the left forearm"). A place: materials, size, light sources, furnishings, what stands where. Looks never gives the time of day, daylight or weather: the picture adds those from the clock. An item: material, colour, size, condition. description says who or what it is and why it matters."""
+description says who or what something is and why it matters."""
 
 RETRY = """That reply failed a check: $error
 Send the whole JSON object again with this fixed."""
@@ -18,11 +18,12 @@ Make the map: about $places places. $levels
 - "in" is the id of the place it is inside, or null for the top place.
 - Routes are how people walk around. They connect the places people can stand in: every place with nothing inside it, plus any street or yard you want on the walk. Every such place must be reachable from every other over routes. A building with rooms is entered through its rooms, so the route goes to its entrance room.
 - minutes is the walking time: 1 between rooms, a few minutes across a street, longer to the outskirts.
+- Include where people live and sleep (houses, rooms above a shop, a bunkhouse, a loft), not only where they work and meet.
 - Kinds are free words: village, district, street, square, building, room, yard, wilds, dock, ...
 - Give the world a name, a slug (the name in lowercase Latin letters with underscores, for the save folder), a short description, the hour the story starts (0 to 23) and an art_style: one line that fixes the look of every picture in this game, chosen to fit the setting: medium, palette and brushwork only ("painterly oil, muted slate, peat and moss palette, heavy brushwork"), never light or time of day, because the clock moves and the picture adds those.
 
 {"world": {"name": "...", "slug": "...", "description": "...", "hour": 18, "art_style": "..."},
- "places": [{"id": "...", "name": "...", "kind": "...", "description": "one or two sentences", "looks": "...", "in": "parent id or null"}],
+ "places": [{"id": "...", "name": "...", "kind": "...", "description": "one or two sentences", "in": "parent id or null"}],
  "routes": [{"from": "place id", "to": "place id", "minutes": 2}]}"""
 
 PEOPLE = """Setting: $setting
@@ -40,9 +41,9 @@ Add the people, groups and items.
 - Relations tie people, places, items and groups together. Free types in UPPER_SNAKE_CASE: OWNS, WORKS_AT, LIVES_AT, MARRIED_TO, PARENT_OF, KNOWS {as} (between people), KNOWS_ABOUT (someone knows a secret about a thing or place), OWES {amount}, RIVAL_OF, LOVES, SUSPECTS. Not IN, LEADS_TO, AT, HAS, MEMBER_OF or INVOLVED_IN; those come from the fields above. Give every character two relations or more, and plant tension: a debt, a secret, a rivalry, a crime nobody has solved.
 - "props" holds any other facts as flat values: coins, age, wounded, locked. An item someone has hidden gets hidden: true and hiding_place (where exactly), so pictures leave it out until someone finds it.
 
-{"characters": [{"id": "...", "name": "...", "description": "...", "looks": "...", "at": "place id", "props": {}}],
+{"characters": [{"id": "...", "name": "...", "description": "...", "at": "place id", "props": {"age": 40}}],
  "groups": [{"id": "...", "name": "...", "kind": "...", "description": "...", "members": ["character id"]}],
- "items": [{"id": "...", "name": "...", "kind": "...", "description": "...", "looks": "...", "at": "place id or null", "held_by": "character id or null", "props": {}}],
+ "items": [{"id": "...", "name": "...", "kind": "...", "description": "...", "at": "place id or null", "held_by": "character id or null", "props": {}}],
  "relations": [{"from": "id", "type": "OWES", "to": "id", "props": {"amount": 12}}]}"""
 
 EVENTS = """Setting: $setting
@@ -65,7 +66,7 @@ $relations
 
 Give the world a shared past: $events events from the last $past days that explain the tensions above. A feud flaring up, a theft, a wedding, a fight, a death, a deal gone wrong, an accident.
 - Each happened at one place ("place"), at "days_ago" (0 to $past, 0 is earlier today) and "hour" (0 to 23).
-- "involved": who took part and how. role is "did" (did it or was part of it), "saw" (was there and watched) or "heard" (was nearby and heard it). Give each event two people or more, and involve every character in one event at least.
+- "involved": who took part and how. role is "did" (did it or was part of it), "saw" (was there and watched) or "heard" (was nearby and heard it). Every event has two people or more (if there are that many), and every character is in one event at least.
 - "about": ids of items, places or groups the event concerned.
 
 {"events": [{"id": "...", "name": "...", "description": "what really happened, two or three sentences", "place": "place id", "days_ago": 2, "hour": 14,
@@ -90,17 +91,21 @@ $involved
 Other events in the world, which $name may have heard about from someone:
 $others
 
+The player, a newcomer to the story:
+$player
+
 Write:
 - personality: two or three sentences: temperament, what they want from life, a flaw. Say plainly how talkative, how honest and how much of a gossip $name is: that alone decides how news spreads through them.
 - voice: how they talk, one sentence.
-- routine: where $name is through a normal day, 2 to 4 entries: work, home, habits. "from" and "to" as HH:MM, "days" in plain words ("every day", "every day but the rest day", "market days"), "place" one of the places people can stand in. One entry must cover now ($time) at $at, where $name is right now; no gap at this hour.
+- routine: where $name is through a normal day and night, 2 to 4 entries that together cover all 24 hours, sleep included: work, home, habits. "from" and "to" as HH:MM, "days" in plain words ("every day", "every day but the rest day", "market days"), "place" one of the places people can stand in, never a new one: with no home of their own on that list, $name sleeps where they work or at another place there. One entry must cover now ($time) at $at, where $name is right now; no gap at this hour.
 - tasks: 2 to 4 things $name means to do, concrete and doable in this world, at least one of them today. "when" in plain words ("now", "tonight", "tomorrow", "before the feast") or null for whenever.
 - people: everyone $name knows, with "view" (what $name thinks of them, in $name's words) and trust and liking from -1 to 1.
 - memories: 4 to 8, first person, in $name's words.
   One for each event $name took part in, told from their side: set "event" to its id.
-  A memory of an event they were not at needs "told_by": the character who told them, who took part in it.
+  One or two memories of events they were not at, if word would have reached them: "told_by" is the character who told them, who took part in it. Second-hand news can be partial or wrong.
   Memories that are not about an event need "days_ago" and "hour"; days_ago can go back years for old memories (two winters ago is about 730).
   importance 1 to 10. "about": ids of the people, places, items and events it involves.
+- The player: if $name already knows them (see above), add "player" to people, one memory of them, and a task that involves them if it fits. If $name has never met or heard of them, leave the player out entirely.
 - views: optional, $name's own version of places or items that matter to them, id to what they believe about it.
 
 {"personality": "...", "voice": "...",
@@ -127,16 +132,28 @@ $events
 
 Make the player character, id "player". Keep to the facts above: where things and people are, who holds what.
 - If the setting says who the player is, use that. Otherwise give them a role that fits the setting.
-- A name, a description, looks (starting with man, woman, boy or girl and an age), the role, a reason to be here today, and "at": where they start, one of the places people can stand in, close to people and to trouble.
+- A name, a description (who they are and what they look like, saying plainly man, woman, boy or girl and their age; the setting may already say), the role, a reason to be here today, and "at": where they start, one of the places people can stand in where at least one of the people above is right now, so the first scene has someone in it, and close to trouble.
 - 1 to 3 items they carry.
 - If this world has money and its people carry some (see their props), give the player money too, in "props" under the same property name and in the same currency (coins: 12).
 - knows: everyone the player already knows by name and face, with "as" (how: "my sister", "the clerk named in my orders"). Only this list counts as knowing: the game never names a person to the player until they know them. So a boss, a creditor or a relative the player has met goes here as well as in relations. Someone who has just arrived as a stranger knows nobody: an empty list.
 - Relations between the player and the world, if any (OWES {amount}, WORKS_FOR, RIVAL_OF ...). Reuse the free types already in use: $types. Not KNOWS: that is the knows list.
-- known_by: 1 to 3 characters who already know or have heard of the player: their view, trust and liking from -1 to 1, and a memory of the player in their own first-person words (or null); its days_ago can go back years.
 
-{"player": {"name": "...", "description": "...", "looks": "...", "role": "...", "reason": "...", "at": "place id", "props": {}},
- "items": [{"id": "...", "name": "...", "kind": "...", "description": "...", "looks": "...", "props": {}}],
+{"player": {"name": "...", "description": "...", "role": "...", "reason": "...", "at": "place id", "props": {}},
+ "items": [{"id": "...", "name": "...", "kind": "...", "description": "...", "props": {}}],
  "knows": [{"who": "character id", "as": "old friend"}],
- "relations": [{"from": "player", "type": "OWES", "to": "character id", "props": {"amount": 5}}],
- "known_by": [{"who": "character id", "view": "...", "trust": 0.2, "liking": 0.4,
-   "memory": {"text": "...", "days_ago": 3, "hour": 20, "importance": 5}}]}"""
+ "relations": [{"from": "player", "type": "OWES", "to": "character id", "props": {"amount": 5}}]}"""
+
+LOOKS = """Setting: $setting
+World: $world
+Pictures are painted as: $art_style
+
+The game's pictures are drawn from "looks" and nothing else. Write looks for each of these $what:
+$rows
+
+Looks holds concrete visual facts only, as detailed as you can, no feelings or history, matching the description.
+- A person: always start with man, woman, boy or girl and an age (or what they are, if not human), then build, hair, face, clothes, marks ("man in his late 40s, broad, grey braided beard, leather apron over a red wool tunic, burn scar on the left forearm").
+- A place: materials, size, light sources, furnishings, what stands where.
+- An item: material, colour, size, condition.
+Never the time of day, daylight or weather: the picture adds those from the clock.
+
+{"looks": {"id": "..."}}"""

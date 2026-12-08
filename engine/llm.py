@@ -13,7 +13,8 @@ DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1017"
 APIS = ("openai", "anthropic", "claude-cli")
 MAX_TOKENS = 16000
-TIMEOUT_SECONDS = 300
+TIMEOUT_SECONDS = 60
+RETRY_CODES = {408, 429, 500, 502, 503, 504, 529}
 CLAUDE_CLI_OPTIONS = {"cli_tools": "", "strict_mcp_config": True, "mcp_config": '{"mcpServers":{}}'}
 
 
@@ -44,15 +45,21 @@ def describe():
     return f"{model} ({api}, {base_url})"
 
 
-def post(url, body, headers):
+def post(url, body, headers, timeout):
     request = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", **headers})
-    try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-            return json.load(response)
-    except urllib.error.HTTPError as e:
-        raise LLMError(f"HTTP {e.code} from {url}: {e.read().decode(errors='replace')[:500]}") from None
-    except (urllib.error.URLError, TimeoutError) as e:
-        raise LLMError(f"no answer from {url}: {e}") from None
+    for attempt in (1, 2):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as e:
+            error = LLMError(f"HTTP {e.code} from {url}: {e.read().decode(errors='replace')[:500]}")
+            if e.code not in RETRY_CODES:
+                raise error from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            error = LLMError(f"no answer from {url} within {timeout} s: {e}")
+        if attempt == 1:
+            print(f"llm: {error}; trying once more", file=sys.stderr, flush=True)
+    raise error
 
 
 def flatten(turns):
@@ -62,7 +69,7 @@ def flatten(turns):
     return [{"role": "user", "content": f"The conversation so far:\n\n{earlier}\n\n[user, now]\n{turns[-1]['content']}"}]
 
 
-def chat(messages, tools=None, json_mode=False, model=None):
+def chat(messages, tools=None, json_mode=False, model=None, effort=None, timeout=TIMEOUT_SECONDS):
     api, base_url, key, default_model = config()
     if api == "openai":
         if not key:
@@ -72,7 +79,7 @@ def chat(messages, tools=None, json_mode=False, model=None):
             body["tools"] = tools
         if json_mode:
             body["response_format"] = {"type": "json_object"}
-        reply = post(f"{base_url}/chat/completions", body, {"Authorization": f"Bearer {key}"})
+        reply = post(f"{base_url}/chat/completions", body, {"Authorization": f"Bearer {key}"}, timeout)
         if not reply.get("choices"):
             raise LLMError(f"no choices in reply: {str(reply)[:500]}")
         return reply["choices"][0]["message"], reply.get("usage") or {}
@@ -83,7 +90,9 @@ def chat(messages, tools=None, json_mode=False, model=None):
     body = {"model": model or default_model, "max_tokens": MAX_TOKENS, "system": system, "messages": turns}
     if api == "claude-cli":
         body = {**body, **CLAUDE_CLI_OPTIONS, "messages": flatten(turns)}
-    reply = post(f"{base_url}/v1/messages", body, {"x-api-key": key, "anthropic-version": "2023-06-01"} if key else {})
+        if effort:
+            body["effort"] = effort
+    reply = post(f"{base_url}/v1/messages", body, {"x-api-key": key, "anthropic-version": "2023-06-01"} if key else {}, timeout)
     if reply.get("type") == "error" or "content" not in reply:
         raise LLMError(f"error from {base_url}: {str(reply.get('error', reply))[:500]}")
     text = "".join(block.get("text", "") for block in reply["content"] if block.get("type") == "text")

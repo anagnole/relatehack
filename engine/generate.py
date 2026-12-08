@@ -13,6 +13,9 @@ from engine import llm, prompts, store
 SIZES = {"small": 10, "medium": 25, "large": 50}
 START_DAY = 10
 PAST_DAYS = START_DAY - 1
+LOOKS_BATCH = 15
+EFFORT = "low"
+STAGE_TIMEOUT = 180
 RESERVED = {"world", "player"}
 FIXED_TYPES = {"IN", "LEADS_TO", "AT", "HAS", "MEMBER_OF", "INVOLVED_IN"}
 ROLES = {"did", "saw", "heard"}
@@ -32,6 +35,10 @@ class Bad(Exception):
     pass
 
 
+def dropped(what):
+    print(f"    dropped {what}", flush=True)
+
+
 def fill(template, **values):
     return Template(template).substitute(values)
 
@@ -44,7 +51,7 @@ def ask(label, prompt, check, timings):
     messages = [{"role": "system", "content": prompts.SYSTEM}, {"role": "user", "content": prompt}]
     start, tokens, errors = time.time(), 0, []
     for attempt in (1, 2):
-        message, usage = llm.chat(messages, json_mode=True)
+        message, usage = llm.chat(messages, json_mode=True, effort=EFFORT, timeout=STAGE_TIMEOUT)
         tokens += usage.get("completion_tokens") or 0
         try:
             result = check(llm.parse_json(message.get("content")))
@@ -87,13 +94,6 @@ def props(value):
     return clean
 
 
-def looks(item, what):
-    text = str(item.get("looks") or "").strip()
-    if len(text) < 20:
-        raise Bad(f"{what} {item.get('id')!r} needs looks: concrete visual facts, as detailed as you can")
-    return text
-
-
 def hhmm(value, what):
     match = CLOCK.fullmatch(str(value).strip())
     if not match or int(match[1]) > 24 or int(match[2]) > 59:
@@ -126,6 +126,8 @@ def ids(w):
 
 
 def kind_of(w, node_id):
+    if node_id == "player" and w.get("player"):
+        return "Character"
     for key, label in (("characters", "Character"), ("places", "Place"), ("items", "Item"), ("events", "Event")):
         if node_id in w[key]:
             return label
@@ -151,15 +153,18 @@ def node(item, **extra):
     return {**props(item.get("props")), **row, **extra}
 
 
-def check_relations(rels, allowed):
+def check_relations(rels, allowed, people):
     out = []
     for r in rels:
         kind = re.sub(r"[^A-Za-z0-9]+", "_", str(r["type"])).strip("_").upper()
         if not FREE_TYPE.fullmatch(kind) or kind in FIXED_TYPES:
-            raise Bad(f"relation type {r['type']!r} must be a free UPPER_SNAKE_CASE type, not one of {sorted(FIXED_TYPES)}")
-        for end in (r["from"], r["to"]):
-            if end not in allowed:
-                raise Bad(f"relation {r['from']} {kind} {r['to']}: {end!r} is not an id in the world")
+            dropped(f"relation {r['from']} {r['type']} {r['to']}: not a free type")
+            continue
+        if r["from"] not in allowed or r["to"] not in allowed:
+            dropped(f"relation {r['from']} {kind} {r['to']}: unknown id")
+            continue
+        if kind == "KNOWS" and r["to"] not in people:
+            kind = "KNOWS_ABOUT"
         out.append({"a": r["from"], "b": r["to"], "type": kind, "props": props(r.get("props"))})
     return out
 
@@ -176,7 +181,7 @@ def check_places(target):
         art_style = str(world.get("art_style") or "").strip()
         if not art_style:
             raise Bad("world needs art_style: the look of every picture in the game")
-        by_id = {p["id"]: node(p, looks=looks(p, "place"), **{"in": p.get("in")}) for p in places}
+        by_id = {p["id"]: node(p, **{"in": p.get("in")}) for p in places}
         for p in by_id.values():
             if p["in"] is not None and p["in"] not in by_id:
                 raise Bad(f"place {p['id']} is in {p['in']!r}, which is not a place")
@@ -223,28 +228,29 @@ def check_people(w, npcs):
         if len(chars) != npcs:
             raise Bad(f"{len(chars)} characters; make exactly {npcs}")
         unique([x["id"] for x in chars + groups + items], ids(w) | RESERVED, "character, group or item")
-        people = {c["id"]: node(c, looks=looks(c, "character"), at=c["at"]) for c in chars}
+        people = {c["id"]: node(c, at=c["at"]) for c in chars}
         for c in people.values():
             if c["at"] not in w["standing"]:
                 raise Bad(f"{c['id']} is at {c['at']!r}, which is not a place people can stand in")
+        members = {}
         for g in groups:
-            for member in g.get("members") or []:
-                if member not in people:
-                    raise Bad(f"group {g['id']}: member {member!r} is not a character")
+            members[g["id"]] = [m for m in dict.fromkeys(g.get("members") or []) if m in people]
+            if len(members[g["id"]]) < len(g.get("members") or []):
+                dropped(f"unknown members of group {g['id']}")
+        placed = {}
         for i in items:
-            at, held = i.get("at"), i.get("held_by")
-            if (at is None) == (held is None):
-                raise Bad(f"item {i['id']} needs exactly one of at and held_by")
-            if at is not None and at not in w["standing"]:
-                raise Bad(f"item {i['id']} is at {at!r}, which is not a place people can stand in")
-            if held is not None and held not in people:
-                raise Bad(f"item {i['id']} is held by {held!r}, which is not a character")
-        allowed = ids(w) | set(people) | {x["id"] for x in groups + items}
+            held = i.get("held_by") if i.get("held_by") in people else None
+            at = None if held else i.get("at")
+            if held is None and at not in w["standing"]:
+                dropped(f"item {i['id']}: at {i.get('at')!r}, held by {i.get('held_by')!r}")
+                continue
+            placed[i["id"]] = node(i, at=at, held_by=held)
+        allowed = ids(w) | set(people) | {g["id"] for g in groups} | set(placed)
         return {
             "characters": people,
-            "groups": {g["id"]: {**node(g), "members": list(dict.fromkeys(g.get("members") or []))} for g in groups},
-            "items": {i["id"]: node(i, looks=looks(i, "item"), at=i.get("at"), held_by=i.get("held_by")) for i in items},
-            "relations": check_relations(data.get("relations") or [], allowed),
+            "groups": {g["id"]: {**node(g), "members": members[g["id"]]} for g in groups},
+            "items": placed,
+            "relations": check_relations(data.get("relations") or [], allowed, set(people)),
         }
 
     return check
@@ -263,19 +269,19 @@ def check_events(w, count):
                 raise Bad(f"event {e['id']} is at {e['place']!r}, which is not a place")
             involved = {}
             for x in e["involved"]:
-                role = str(x["role"]).lower()
+                role = str(x.get("role")).lower()
                 if x["who"] not in w["characters"]:
-                    raise Bad(f"event {e['id']}: {x['who']!r} is not a character")
-                if role not in ROLES:
-                    raise Bad(f"event {e['id']}: role {x['role']!r} must be did, saw or heard")
-                involved.setdefault(x["who"], role)
-            if not involved:
-                raise Bad(f"event {e['id']} has nobody involved")
-            for target in e.get("about") or []:
-                if target not in known:
-                    raise Bad(f"event {e['id']} is about {target!r}, which is not an id in the world")
+                    dropped(f"event {e['id']}: {x['who']!r} is not a character")
+                    continue
+                involved.setdefault(x["who"], role if role in ROLES else "saw")
+            if len(involved) < min(2, len(w["characters"])):
+                raise Bad(f"event {e['id']} has {len(involved)} person involved; every event needs two people or more")
+            about = [t for t in dict.fromkeys(e.get("about") or []) if t in known and t != e["id"]]
             at = minute_of(w, e.get("days_ago"), e.get("hour"))
-            out[e["id"]] = {**node(e, at=at), "place": e["place"], "involved": involved, "about": list(e.get("about") or [])}
+            out[e["id"]] = {**node(e, at=at), "place": e["place"], "involved": involved, "about": about}
+        left_out = sorted(set(w["characters"]) - {who for e in out.values() for who in e["involved"]})
+        if left_out:
+            raise Bad(f"{', '.join(left_out)} took part in no event; every character is in one event at least")
         return out
 
     return check
@@ -287,19 +293,18 @@ def check_mind(w, npc):
         mine = {e for e, event in w["events"].items() if npc in event["involved"]}
         people = []
         for p in data.get("people") or []:
-            if p["id"] not in others:
-                raise Bad(f"people: {p['id']!r} is not another character")
+            if p["id"] not in others | {"player"} or any(q["id"] == p["id"] for q in people):
+                continue
             people.append({"id": p["id"], "view": str(p.get("view") or ""), "trust": unit(p.get("trust")), "liking": unit(p.get("liking"))})
         memories, remembered = [], set()
         for m in data["memories"]:
             event, told_by = m.get("event"), m.get("told_by")
-            if told_by is not None and told_by not in others:
-                raise Bad(f"memory {m['text']!r:.60}: told_by {told_by!r} is not another character")
+            told_by = told_by if told_by in others else None
+            event = event if event in w["events"] else None
+            if event is not None and event not in mine and told_by is None:
+                dropped(f"{npc}'s memory of {event}: not there and no told_by")
+                continue
             if event is not None:
-                if event not in w["events"]:
-                    raise Bad(f"memory {m['text']!r:.60}: {event!r} is not an event")
-                if event not in mine and told_by is None:
-                    raise Bad(f"{npc} took no part in {event}; that memory needs told_by, the character who told them")
                 remembered.add(event)
                 at = w["events"][event]["at"]
             else:
@@ -312,8 +317,9 @@ def check_mind(w, npc):
             raise Bad(f"{npc} took part in {', '.join(missing)} but has no memory of it; add one memory per event with event set")
         routine = []
         for r in data["routine"]:
-            if r["place"] not in w["standing"]:
-                raise Bad(f"routine {r.get('what')!r}: {r['place']!r} is not a place people can stand in")
+            if r.get("place") not in w["standing"]:
+                dropped(f"{npc}'s routine {r.get('what')!r} at {r.get('place')!r}")
+                continue
             what = str(r.get("what") or "").strip()
             routine.append({"what": what, "days": str(r.get("days") or "every day"), "from": hhmm(r["from"], "from"), "to": hhmm(r["to"], "to"), "place": r["place"]})
         texts = [(str(t.get("text") or "").strip(), t.get("when")) for t in data["tasks"]]
@@ -323,6 +329,9 @@ def check_mind(w, npc):
             raise Bad(f"{npc} is at {at} now ({now}), but no routine entry covers {now} at {at}; add or change one")
         if not routine or not tasks:
             raise Bad(f"{npc} needs a routine and tasks")
+        gaps = [f"{h:02d}:30" for h in range(24) if not any(covers(r, f"{h:02d}:30") for r in routine)]
+        if gaps:
+            raise Bad(f"no routine entry of {npc} covers {', '.join(gaps)}; together the entries must cover all 24 hours, sleep included")
         views = {k: str(v) for k, v in (data.get("views") or {}).items() if k != npc and kind_of(w, k)}
         return {
             "personality": str(data.get("personality") or ""),
@@ -342,46 +351,39 @@ def check_player(w):
         p = data["player"]
         if p["at"] not in w["standing"]:
             raise Bad(f"the player is at {p['at']!r}, which is not a place people can stand in")
+        if not any(c["at"] == p["at"] for c in w["characters"].values()):
+            occupied = sorted({c["at"] for c in w["characters"].values()})
+            raise Bad(f"nobody is at {p['at']}; start the player where someone is now: {', '.join(occupied)}")
         items = data.get("items") or []
         unique([i["id"] for i in items], ids(w) | RESERVED, "item")
-        known_by = []
-        for k in data.get("known_by") or []:
-            if k["who"] not in w["characters"]:
-                raise Bad(f"known_by: {k['who']!r} is not a character")
-            if any(seen["who"] == k["who"] for seen in known_by):
-                continue
-            memory = k.get("memory") or {}
-            known_by.append({
-                "who": k["who"],
-                "view": str(k.get("view") or ""),
-                "trust": unit(k.get("trust")),
-                "liking": unit(k.get("liking")),
-                "memory": {
-                    "text": str(memory["text"]),
-                    "at": minute_of(w, memory.get("days_ago"), memory.get("hour"), oldest=None),
-                    "importance": max(1, min(10, int(memory.get("importance") or 5))),
-                } if memory.get("text") else None,
-            })
-        player = node(
-            {**p, "id": "player"}, looks=looks(p, "player"), at=p["at"], role=str(p.get("role") or ""), reason=str(p.get("reason") or "")
-        )
+        player = node({**p, "id": "player"}, at=p["at"], role=str(p.get("role") or ""), reason=str(p.get("reason") or ""))
         allowed = ids(w) | {"player"} | {i["id"] for i in items}
-        relations = check_relations(data.get("relations") or [], allowed)
+        relations = check_relations(data.get("relations") or [], allowed, set(w["characters"]))
         knows = {}
         for k in data.get("knows") or []:
-            if k["who"] not in w["characters"]:
-                raise Bad(f"knows: {k['who']!r} is not a character")
-            knows.setdefault(k["who"], str(k.get("as") or ""))
+            if k["who"] in w["characters"]:
+                knows.setdefault(k["who"], str(k.get("as") or ""))
         for r in relations:
             if r["a"] == "player" and r["type"] == "KNOWS" and r["b"] in w["characters"]:
                 knows.setdefault(r["b"], str(r["props"].get("as") or ""))
         return {
             "player": player,
-            "items": [node(i, looks=looks(i, "item")) for i in items],
+            "items": [node(i) for i in items],
             "relations": [r for r in relations if not (r["a"] == "player" and r["type"] == "KNOWS")],
             "knows": [{"a": "player", "b": who, "props": {"as": how} if how else {}} for who, how in knows.items()],
-            "known_by": known_by,
         }
+
+    return check
+
+
+def check_looks(wanted, best):
+    def check(data):
+        found = {str(k): str(v or "").strip() for k, v in data["looks"].items()}
+        best.update({i: found[i] for i in wanted if len(found.get(i, "")) >= 20})
+        short = [i for i in wanted if i not in best]
+        if short:
+            raise Bad(f"looks missing or too short for {', '.join(short)}: concrete visual facts, as detailed as you can")
+        return dict(best)
 
     return check
 
@@ -438,6 +440,8 @@ def write_events(db, w):
 
 
 def world_node(w, node_id, belief=None):
+    if node_id == "player":
+        return {"id": "player", "name": w["player"]["name"], "description": belief or w["player"]["description"]}
     found = next(w[key][node_id] for key in ("characters", "places", "items", "events") if node_id in w[key])
     return {"id": node_id, "name": found["name"], "description": belief or found["description"]}
 
@@ -467,8 +471,7 @@ def write_mind(db, w, npc, mind):
         db.execute(MEMORY, m)
 
 
-def write_player(game_id, w, data):
-    db = store.store(game_id)
+def write_player(db, data):
     p = data["player"]
     add_nodes(db, "Character:Player", [strip(p, "at")])
     add_links(db, "AT", [{"a": "player", "b": p["at"]}])
@@ -476,14 +479,6 @@ def write_player(game_id, w, data):
     add_links(db, "HAS", [{"a": "player", "b": i["id"]} for i in data["items"]])
     add_relations(db, data["relations"])
     add_links(db, "KNOWS", data["knows"])
-    for k in data["known_by"]:
-        mind = store.store(game_id, f"npc:{k['who']}")
-        mind.execute(
-            "MATCH (s:Self) CREATE (s)-[:FEELS {trust: $trust, liking: $liking}]->(:Character {id: 'player', name: $name, description: $view})",
-            {"name": p["name"], **{key: k[key] for key in ("view", "trust", "liking")}},
-        )
-        if k["memory"]:
-            mind.execute(MEMORY, {**k["memory"], "about": ["player"], "told_by": None})
 
 
 def place_lines(w):
@@ -491,7 +486,7 @@ def place_lines(w):
 
 
 def facts(row):
-    extra = {k: v for k, v in row.items() if k not in ("id", "name", "description", "looks", "kind", "at")}
+    extra = {k: v for k, v in row.items() if k not in ("id", "name", "description", "looks", "kind", "at", "in", "held_by", "role", "reason")}
     return f" Props: {', '.join(f'{k} {v}' for k, v in extra.items())}." if extra else ""
 
 
@@ -522,6 +517,29 @@ def event_lines(w, events):
     ) or "none"
 
 
+def place_row(w, p):
+    inside = f", inside {w['places'][p['in']]['name']}" if p["in"] else ""
+    return f"{p['id']} ({p.get('kind', 'place')}) {p['name']}{inside}: {p['description']}"
+
+
+def person_row(c):
+    return f"{c['id']}: {c['name']}. {c['description']}{facts(c)}"
+
+
+def item_row(i):
+    where = f"At {i['at']}." if i.get("at") else f"Held by {i.get('held_by') or 'the player'}."
+    return f"{i['id']}: {i['name']} ({i.get('kind', 'item')}). {i['description']} {where}{facts(i)}"
+
+
+def player_lines(w, npc):
+    p, name = w["player"], w["characters"][npc]["name"]
+    if npc in w["knows"]:
+        known = f"The player knows {name}" + (f" as {w['knows'][npc]}." if w["knows"][npc] else ".")
+    else:
+        known = f"The player does not know {name}."
+    return f"player: {p['name']}. {p['description']} Role: {p['role']}. Here because: {p['reason']} Now at {p['at']}. {known}"
+
+
 def self_lines(w, npc):
     c = w["characters"][npc]
     held = [i["id"] for i in w["items"].values() if i["held_by"] == npc]
@@ -544,23 +562,43 @@ def free_id(name):
 
 
 def new_game(setting, size="small", npc_count=4, timings=None):
+    if npc_count < 1:
+        raise ValueError("a game needs one NPC at least")
     timings = [] if timings is None else timings
     places = SIZES[size]
-    w = {"setting": setting, "characters": {}, "groups": {}, "items": {}, "events": {}, "relations": [], "player": None}
+    w = {"setting": setting, "characters": {}, "groups": {}, "items": {}, "events": {}, "relations": [], "player": None, "knows": {}}
     w.update(ask("1 places", fill(prompts.PLACES, setting=setting, places=places, levels=prompts.LEVELS[size]), check_places(places), timings))
     game_id = free_id(w.pop("slug"))
+    world = f"{w['name']}. {w['description']}"
+    background, pending = ThreadPoolExecutor(max_workers=6), []
+
+    def looks_job(label, prompt, chunk):
+        best = {}
+        try:
+            return ask(label, prompt, check_looks([i for i, _, _ in chunk], best), timings)
+        except (Bad, llm.LLMError) as e:
+            dropped(f"{label}: {e}; descriptions stand in for the missing looks")
+            return {i: best.get(i) or fallback for i, _, fallback in chunk}
+
+    def looks_for(what, rows):
+        for n in range(0, len(rows), LOOKS_BATCH):
+            chunk = rows[n : n + LOOKS_BATCH]
+            prompt = fill(prompts.LOOKS, setting=setting, world=world, art_style=w["art_style"], what=what, rows="\n".join(row for _, row, _ in chunk))
+            pending.append(background.submit(looks_job, f"looks {what} {n // LOOKS_BATCH + 1}", prompt, chunk))
+
     try:
         db = store.store(game_id, "world", create=True)
         write_places(db, w)
+        looks_for("places", [(p["id"], place_row(w, p), p["description"]) for p in w["places"].values()])
         now = clock(w["minute"])
         day, time_of_day = START_DAY, now.split(", ")[1]
-        world = f"{w['name']}. {w['description']}"
         prompt = fill(
             prompts.PEOPLE, setting=setting, world=world, places=place_lines(w), standing=", ".join(w["standing"]),
             npcs=npc_count, groups=max(2, npc_count // 2), items=places // 2 + 2 * npc_count,
         )
         w.update(ask("2 people", prompt, check_people(w, npc_count), timings))
         write_people(db, w)
+        looks_for("people and items", [(x["id"], row(x), x["description"]) for row, xs in ((person_row, w["characters"]), (item_row, w["items"])) for x in xs.values()])
         events = min(10, max(5, npc_count + places // 10))
         prompt = fill(
             prompts.EVENTS, setting=setting, world=world, day=day, time=time_of_day, past=PAST_DAYS, events=events,
@@ -569,36 +607,44 @@ def new_game(setting, size="small", npc_count=4, timings=None):
         )
         w["events"] = ask("3 events", prompt, check_events(w, events), timings)
         write_events(db, w)
+        types = sorted({r["type"] for r in w["relations"]})
+        prompt = fill(
+            prompts.PLAYER, setting=setting, world=world, day=day, time=time_of_day, standing=", ".join(w["standing"]),
+            people=people_lines(w), items=item_lines(w), events=event_lines(w, w["events"].values()), types=", ".join(types) or "none",
+        )
+        player = ask("4 player", prompt, check_player(w), timings)
+        w["player"], w["knows"] = player["player"], {k["b"]: k["props"].get("as", "") for k in player["knows"]}
+        write_player(db, player)
+        looks_for("player and their items", [("player", person_row(w["player"]), w["player"]["description"])] + [(i["id"], item_row(i), i["description"]) for i in player["items"]])
 
         def mind_of(npc):
             c = w["characters"][npc]
             mine = [e for e in w["events"].values() if npc in e["involved"]]
             prompt = fill(
                 prompts.MIND, setting=setting, day=day, time=time_of_day, past=PAST_DAYS, name=c["name"], id=npc, at=c["at"],
-                standing=", ".join(w["standing"]),
+                standing=", ".join(w["standing"]), player=player_lines(w, npc),
                 self=self_lines(w, npc), people=people_lines(w, skip=npc), involved=event_lines(w, mine),
                 others=event_lines(w, [e for e in w["events"].values() if e not in mine]),
             )
-            return ask(f"4 mind {npc}", prompt, check_mind(w, npc), timings)
+            return ask(f"5 mind {npc}", prompt, check_mind(w, npc), timings)
 
         start = time.time()
         with ThreadPoolExecutor(max_workers=len(w["characters"])) as pool:
             minds = dict(zip(w["characters"], pool.map(mind_of, w["characters"])))
-        timings.append({"stage": "4 minds, all", "seconds": time.time() - start, "tries": None, "tokens": None, "errors": []})
+        timings.append({"stage": "5 minds, all", "seconds": time.time() - start, "tries": None, "tokens": None, "errors": []})
         for npc, mind in minds.items():
             write_mind(store.store(game_id, f"npc:{npc}", create=True), w, npc, mind)
-        types = sorted({r["type"] for r in w["relations"]})
-        prompt = fill(
-            prompts.PLAYER, setting=setting, world=world, day=day, time=time_of_day, standing=", ".join(w["standing"]),
-            people=people_lines(w), items=item_lines(w), events=event_lines(w, w["events"].values()), types=", ".join(types) or "none",
-        )
-        player = ask("5 player", prompt, check_player(w), timings)
-        w["player"] = player["player"]
-        write_player(game_id, w, player)
+        start, found = time.time(), {}
+        for job in pending:
+            found.update(job.result())
+        timings.append({"stage": "6 looks, waited", "seconds": time.time() - start, "tries": None, "tokens": None, "errors": []})
+        db.execute("UNWIND $rows AS r MATCH (n {id: r.id}) SET n.looks = r.looks", {"rows": [{"id": i, "looks": text} for i, text in found.items()]})
     except BaseException:
+        background.shutdown(wait=False, cancel_futures=True)
         store.close_game(game_id)
         shutil.rmtree(store.SAVES / game_id, ignore_errors=True)
         raise
+    background.shutdown()
     store.close_game(game_id)
     return game_id
 
@@ -697,10 +743,10 @@ def print_timings(timings):
     for t in timings:
         tokens = f"{t['tokens']:>6} tokens" if t["tokens"] is not None else ""
         tries = f"try {t['tries']}" if t["tries"] else "     "
-        print(f"  {t['stage']:<22} {t['seconds']:6.1f} s  {tries}  {tokens}")
+        print(f"  {t['stage']:<32} {t['seconds']:6.1f} s  {tries}  {tokens}")
         for error in t["errors"]:
             print(f"    retried: {error}")
-    stages = [t for t in timings if not t["stage"].startswith("4 mind ")]
+    stages = [t for t in timings if not t["stage"].startswith(("5 mind ", "looks "))]
     print(f"  total {sum(t['seconds'] for t in stages):.1f} s")
 
 
@@ -708,13 +754,13 @@ def main():
     parser = argparse.ArgumentParser(description="Generate a new game world into saves/<game_id>/")
     parser.add_argument("setting", help='e.g. "a Viking village" or "a suspended Chicago cop in a modern city"')
     parser.add_argument("--size", choices=SIZES, default="small")
-    parser.add_argument("--npcs", type=int, default=4)
+    parser.add_argument("--npcs", type=int, default=4, help="1 or more")
     args = parser.parse_args()
     timings = []
     print(f"generating {args.size} world, {args.npcs} NPCs, model {llm.describe()}")
     try:
         game_id = new_game(args.setting, args.size, args.npcs, timings)
-    except (Bad, llm.LLMError) as e:
+    except (Bad, ValueError, llm.LLMError) as e:
         print_timings(timings)
         sys.exit(f"\nfailed: {e}")
     report(game_id, timings)
