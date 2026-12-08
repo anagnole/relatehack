@@ -73,10 +73,13 @@ $relations
 Give the world a shared past: $events events from the last $past days that explain the tensions above. A feud flaring up, a theft, a wedding, a fight, a death, a deal gone wrong, an accident.
 - Each happened at one place ("place"), at "days_ago" (0 to $past, 0 is earlier today) and "hour" (0 to 23).
 - "involved": who took part and how. role is "did" (did it or was part of it), "saw" (was there and watched) or "heard" (was nearby and heard it). Every event has two people or more (if there are that many), and every character is in one event at least.
+- "knows", for each person involved: what that person knows of it, one or two sentences, only what they did, saw or heard themselves. Whatever happened out of their sight or hearing (a thing hidden after they left, a word said behind their back, who was really behind it) stays out of their knows, so each person holds a different part of the story.
+- "name": a short headline anyone involved could use; it gives away nothing that only some of them know.
 - "about": ids of items, places or groups the event concerned.
+- Events agree with the items above as they are now: where each item is, who holds it, and for a hidden one where it is hidden (its hiding_place). An event that hid or moved an item leaves it exactly there, and the knows of whoever hid it says that same spot.
 
 {"events": [{"id": "...", "name": "...", "description": "what really happened, two or three sentences", "place": "place id", "days_ago": 2, "hour": 14,
-  "involved": [{"who": "character id", "role": "did"}], "about": ["id"]}]}"""
+  "involved": [{"who": "character id", "role": "did", "knows": "what this person knows of it"}], "about": ["id"]}]}"""
 
 MIND = """Setting: $setting
 Now: day $day, $time.
@@ -91,10 +94,10 @@ $people
 
 Places people can stand in: $standing
 
-Events $name took part in:
+Events $name took part in, each with what $name knows of it. That is all $name knows of these events; anything else about them is unknown to $name:
 $involved
 
-Other events in the world, which $name may have heard about from someone:
+Other events in the world, each with what every person who took part knows of it. $name was not there and knows nothing of them unless one of those people told them:
 $others
 
 The player, a newcomer to the story:
@@ -108,7 +111,8 @@ Write:
 - people: everyone $name knows, with "view" (what $name thinks of them, in $name's words) and trust and liking from -1 to 1.
 - memories: 4 to 8, first person, in $name's words.
   One for each event $name took part in, told from their side: set "event" to its id.
-  One or two memories of events they were not at, if word would have reached them: "told_by" is the character who told them, who took part in it. Second-hand news can be partial or wrong.
+  One or two memories of events they were not at, if word would have reached them: "told_by" is the character who told them, who took part in it, and the memory holds at most what that teller knows of it. Second-hand news can be partial or wrong.
+  Tasks, views and memories rest only on what $name knows: never on parts of an event $name was not told and did not see.
   Memories that are not about an event need "days_ago" and "hour"; days_ago can go back years for old memories (two winters ago is about 730).
   importance 1 to 10. "about": ids of the people, places, items and events it involves.
 - The player: if $name already knows them (see above), add "player" to people, one memory of them, and a task that involves them if it fits. If $name has never met or heard of them, leave the player out entirely.

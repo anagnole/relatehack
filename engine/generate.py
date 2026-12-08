@@ -326,18 +326,24 @@ def check_events(w, count):
         for e in events:
             if e["place"] not in w["places"]:
                 raise Bad(f"event {e['id']} is at {e['place']!r}, which is not a place")
-            involved = {}
+            involved, knows = {}, {}
             for x in e["involved"]:
                 role = str(x.get("role")).lower()
                 if x["who"] not in w["characters"]:
                     dropped(f"event {e['id']}: {x['who']!r} is not a character")
                     continue
-                involved.setdefault(x["who"], role if role in ROLES else "saw")
+                if x["who"] in involved:
+                    continue
+                involved[x["who"]] = role if role in ROLES else "saw"
+                knows[x["who"]] = str(x.get("knows") or "").strip()
+                if not knows[x["who"]]:
+                    dropped(f"event {e['id']}: no knows for {x['who']}; they know only its name")
+                    knows[x["who"]] = str(e.get("name") or e["id"])
             if len(involved) < min(2, len(w["characters"])):
                 raise Bad(f"event {e['id']} has {len(involved)} person involved; every event needs two people or more")
             about = [t for t in dict.fromkeys(e.get("about") or []) if t in known and t != e["id"]]
             at = minute_of(w, e.get("days_ago"), e.get("hour"))
-            out[e["id"]] = {**node(e, at=at), "place": e["place"], "involved": involved, "about": about}
+            out[e["id"]] = {**node(e, at=at), "place": e["place"], "involved": involved, "knows": knows, "about": about}
         left_out = sorted(set(w["characters"]) - {who for e in out.values() for who in e["involved"]})
         if left_out:
             raise Bad(f"{', '.join(left_out)} took part in no event; every character is in one event at least")
@@ -492,17 +498,32 @@ def write_people(db, w):
 
 def write_events(db, w):
     events = w["events"].values()
-    add_nodes(db, "Event", [strip(e, "place", "involved", "about") for e in events])
+    add_nodes(db, "Event", [strip(e, "place", "involved", "knows", "about") for e in events])
     add_links(db, "AT", [{"a": e["id"], "b": e["place"]} for e in events])
-    add_links(db, "INVOLVED_IN", [{"a": who, "b": e["id"], "props": {"role": role}} for e in events for who, role in e["involved"].items()])
+    add_links(db, "INVOLVED_IN", [
+        {"a": who, "b": e["id"], "props": {"role": role, "knows": e["knows"][who]}} for e in events for who, role in e["involved"].items()
+    ])
     add_links(db, "ABOUT", [{"a": e["id"], "b": target} for e in events for target in e["about"]])
 
 
 def world_node(w, node_id, belief=None):
+    """A mind's belief node copied from the world. With no belief of its own, a mind gets what anyone can see:
+    a place's description, a person's or an item's looks, an event's name; never the true description of a
+    person, item or event, which can hold what only some people know (who stole the box, what someone hides)."""
     if node_id == "player":
-        return {"id": "player", "name": w["player"]["name"], "description": belief or w["player"]["description"]}
-    found = next(w[key][node_id] for key in ("characters", "places", "items", "events") if node_id in w[key])
-    return {"id": node_id, "name": found["name"], "description": belief or found["description"]}
+        found = w["player"]
+    else:
+        found = next(w[key][node_id] for key in ("characters", "places", "items", "events") if node_id in w[key])
+    seen = found["description"] if node_id in w["places"] else w.get("looks", {}).get(node_id) or found["name"]
+    return {"id": node_id, "name": found["name"], "description": belief or seen}
+
+
+def event_belief(w, npc, memories, event_id):
+    """What npc believes about an event: what it knows itself if it took part, else what it was told."""
+    event = w["events"][event_id]
+    if npc in event["knows"]:
+        return event["knows"][npc]
+    return next((m["text"] for m in memories if event_id in m["about"] and m["told_by"]), None)
 
 
 def write_mind(db, w, npc, mind):
@@ -515,6 +536,8 @@ def write_mind(db, w, npc, mind):
     beliefs = {**mind["views"], **{p["id"]: p["view"] for p in mind["people"]}}
     mentioned = [p["id"] for p in mind["people"]] + [r["place"] for r in mind["routine"]]
     mentioned += [t for m in mind["memories"] for t in [*m["about"], m["told_by"]] if t]
+    for event_id in dict.fromkeys(t for t in mentioned + list(mind["views"]) if t in w["events"]):
+        beliefs.setdefault(event_id, event_belief(w, npc, mind["memories"], event_id))
     for node_id in dict.fromkeys(mentioned + list(mind["views"])):
         if node_id != npc:
             add_nodes(db, kind_of(w, node_id), [world_node(w, node_id, beliefs.get(node_id))])
@@ -562,7 +585,8 @@ def write_tellings(game_id, w, minds):
         have = {r["id"] for r in db.execute("MATCH (n) WHERE n.id IS NOT NULL RETURN n.id AS id").data()}
         for node_id in dict.fromkeys(t for m in memories for t in m["about"]):
             if node_id not in have and node_id != teller:
-                add_nodes(db, kind_of(w, node_id), [world_node(w, node_id)])
+                belief = w["events"][node_id]["knows"].get(teller) if node_id in w["events"] else None
+                add_nodes(db, kind_of(w, node_id), [world_node(w, node_id, belief)])
         for m in memories:
             db.execute(MEMORY, m)
 
@@ -596,7 +620,7 @@ def people_lines(w, skip=None):
 
 def item_lines(w):
     return "\n".join(
-        f"{i['id']}: {i['name']} ({i.get('kind', 'item')}). {i['description']} " + (f"At {i['at']}." if i["at"] else f"Held by {i['held_by']}.")
+        f"{i['id']}: {i['name']} ({i.get('kind', 'item')}). {i['description']} " + (f"At {i['at']}." if i["at"] else f"Held by {i['held_by']}.") + facts(i)
         for i in w["items"].values()
     )
 
@@ -613,6 +637,26 @@ def event_lines(w, events):
     return "\n".join(
         f"{e['id']} ({clock(e['at'])}, at {e['place']}): {e['name']}. {e['description']} "
         f"Involved: {', '.join(f'{who} {role}' for who, role in e['involved'].items())}."
+        for e in events
+    ) or "none"
+
+
+def known_event_lines(w, npc, events):
+    """Events npc took part in, each with only what npc knows of it."""
+    name = w["characters"][npc]["name"]
+    return "\n".join(
+        f"{e['id']} ({clock(e['at'])}, at {e['place']}): {e['name']}. {name} {e['involved'][npc]} it. "
+        f"What {name} knows: {e['knows'][npc]}"
+        for e in events
+    ) or "none"
+
+
+def told_event_lines(w, events):
+    """Events seen from outside: what each person who took part knows, so second-hand news
+    can only carry what its teller knew."""
+    return "\n".join(
+        f"{e['id']} ({clock(e['at'])}, at {e['place']}): {e['name']}. "
+        + " ".join(f"{who} ({role}) knows: {e['knows'][who]}" for who, role in e["involved"].items())
         for e in events
     ) or "none"
 
@@ -723,8 +767,8 @@ def new_game(setting, size="small", npc_count=4, timings=None):
             prompt = fill(
                 prompts.MIND, setting=setting, day=day, time=time_of_day, past=PAST_DAYS, name=c["name"], id=npc, at=c["at"],
                 standing=", ".join(w["standing"]), player=player_lines(w, npc),
-                self=self_lines(w, npc), people=people_lines(w, skip=npc), involved=event_lines(w, mine),
-                others=event_lines(w, [e for e in w["events"].values() if e not in mine]),
+                self=self_lines(w, npc), people=people_lines(w, skip=npc), involved=known_event_lines(w, npc, mine),
+                others=told_event_lines(w, [e for e in w["events"].values() if e not in mine]),
             )
             return ask(f"5 mind {npc}", prompt, check_mind(w, npc), timings)
 
@@ -732,13 +776,14 @@ def new_game(setting, size="small", npc_count=4, timings=None):
         with ThreadPoolExecutor(max_workers=len(w["characters"])) as pool:
             minds = dict(zip(w["characters"], pool.map(mind_of, w["characters"])))
         timings.append({"stage": "5 minds, all", "seconds": time.time() - start, "tries": None, "tokens": None, "errors": []})
-        for npc, mind in minds.items():
-            write_mind(store.store(game_id, f"npc:{npc}", create=True), w, npc, mind)
-        write_tellings(game_id, w, minds)
         start, found = time.time(), {}
         for job in pending:
             found.update(job.result())
         timings.append({"stage": "6 looks, waited", "seconds": time.time() - start, "tries": None, "tokens": None, "errors": []})
+        w["looks"] = found
+        for npc, mind in minds.items():
+            write_mind(store.store(game_id, f"npc:{npc}", create=True), w, npc, mind)
+        write_tellings(game_id, w, minds)
         db.execute("UNWIND $rows AS r MATCH (n {id: r.id}) SET n.looks = r.looks", {"rows": [{"id": i, "looks": text} for i, text in found.items()]})
     except BaseException:
         background.shutdown(wait=False, cancel_futures=True)
