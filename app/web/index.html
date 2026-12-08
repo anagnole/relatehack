@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>relatehack</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22%3E%3Ccircle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23e3a857%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;0,600;1,400&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --slate: #1e2b2f;      /* night over the river: page */
+    --slate-deep: #182326; /* side panel, input well */
+    --line: #36494e;       /* rules and outlines */
+    --paper: #ebe4d2;      /* narration */
+    --fog: #93a3a1;        /* secondary text */
+    --lamp: #e3a857;       /* the player's own words, focus */
+    --alarm: #e8907f;      /* errors */
+    --serif: "Spectral", Georgia, serif;
+    --sans: "Work Sans", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--slate); color: var(--paper); font: 400 0.95rem/1.5 var(--sans); }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+  a { color: var(--fog); }
+  [hidden] { display: none !important; }
+
+  /* Picking a world */
+  .worlds { max-width: 46rem; margin: 0 auto; padding: 4rem 1.5rem; }
+  .worlds h1 { font: 400 2.4rem/1.15 var(--serif); margin: 0 0 0.5rem; }
+  .worlds > p { color: var(--fog); margin: 0 0 2.5rem; max-width: 36rem; }
+  .world { border-top: 1px solid var(--line); padding: 1.5rem 0; }
+  .world h2 { font: 600 1.35rem/1.3 var(--serif); margin: 0; }
+  .world .about { font: 400 1.05rem/1.6 var(--serif); margin: 0.4rem 0 1rem; max-width: 38rem; }
+  .world .copies { list-style: none; margin: 0.75rem 0 0; padding: 0; }
+  .world .copies li { color: var(--fog); padding: 0.2rem 0; }
+  .start { background: var(--lamp); color: var(--slate); border: 0; border-radius: 3px; padding: 0.5rem 1rem; font-weight: 600; cursor: pointer; }
+  .start:disabled { opacity: 0.6; cursor: wait; }
+  .link { background: none; border: 0; padding: 0; color: var(--paper); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+  /* Playing */
+  .play { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; height: 100vh; }
+  .main { display: flex; flex-direction: column; min-height: 0; }
+  .bar { display: flex; align-items: baseline; gap: 1.5rem; padding: 1rem 2rem; border-bottom: 1px solid var(--line); }
+  .bar h1 { font: 600 1.2rem/1.2 var(--serif); margin: 0; }
+  .bar .time { color: var(--fog); margin-left: auto; }
+  .story { flex: 1; overflow-y: auto; padding: 2rem; }
+  .turn { max-width: 40rem; margin: 0 auto 2.25rem; }
+  .said { font: italic 400 1.05rem/1.5 var(--serif); color: var(--lamp); margin: 0 0 0.6rem; padding-left: 0.9rem; border-left: 2px solid var(--lamp); }
+  .told p { font: 400 1.25rem/1.7 var(--serif); margin: 0 0 0.7rem; }
+  .told p.line { padding-left: 1.5rem; }
+  .turn .when { color: var(--fog); font-size: 0.8rem; }
+  .turn.pending .told { color: var(--fog); font-style: italic; }
+  .turn.failed .told { color: var(--alarm); }
+  .turn.fresh .told { animation: appear 0.6s ease-out; }
+  @keyframes appear { from { opacity: 0; } }
+  .empty { max-width: 40rem; margin: 0 auto; color: var(--fog); font: italic 1.1rem/1.6 var(--serif); }
+
+  form.act { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; padding: 1rem 2rem 1.5rem; border-top: 1px solid var(--line); background: var(--slate-deep); }
+  form.act input { flex: 1; background: var(--slate); border: 1px solid var(--line); border-radius: 3px; padding: 0.7rem 0.9rem; font: 400 1.1rem/1.3 var(--serif); }
+  form.act .hint { flex-basis: 100%; margin: 0; color: var(--fog); font-size: 0.8rem; }
+  form.act input::placeholder { color: var(--fog); font-style: italic; }
+  form.act input:focus-visible { outline: none; border-color: var(--lamp); }
+
+  .here { background: var(--slate-deep); border-left: 1px solid var(--line); padding: 1.25rem 1.5rem; overflow-y: auto; }
+  .here h2 { font: 600 1.15rem/1.3 var(--serif); margin: 0 0 0.3rem; }
+  .you { margin: 0 0 1.25rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
+  .you .role { color: var(--lamp); font-size: 0.85rem; margin: 0 0 0.4rem; }
+  .you .why { font: 400 0.95rem/1.55 var(--serif); margin: 0; }
+  .here .place { font: 400 0.95rem/1.55 var(--serif); color: var(--paper); margin: 0 0 0.25rem; }
+  .here .within { color: var(--fog); font-size: 0.85rem; margin: 0 0 1.25rem; }
+  .here h3 { font: 500 0.85rem/1.3 var(--sans); color: var(--fog); margin: 1.25rem 0 0.4rem; }
+  .here ul { list-style: none; margin: 0; padding: 0; }
+  .here li { padding: 0.25rem 0; line-height: 1.4; }
+  .here li small { display: block; color: var(--fog); font-size: 0.8rem; }
+  .here .waiting { color: var(--fog); font-style: italic; }
+
+  /* The graph: the world's, or one person's mind */
+  .bar .view { background: none; border: 1px solid var(--line); border-radius: 3px; padding: 0.2rem 0.7rem; color: var(--fog); cursor: pointer; }
+  .bar .view[aria-pressed="true"] { border-color: var(--lamp); color: var(--lamp); }
+  .graph { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .graph nav { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.75rem 2rem; border-bottom: 1px solid var(--line); }
+  .graph nav button { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem 0.75rem; color: var(--fog); cursor: pointer; font-size: 0.85rem; }
+  .graph nav button[aria-pressed="true"] { background: var(--paper); border-color: var(--paper); color: var(--slate); }
+  .canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+  .canvas svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  .canvas svg.panning { cursor: grabbing; }
+  .canvas .note { position: absolute; inset: 0; display: grid; place-items: center; color: var(--fog); font: italic 1.1rem/1.6 var(--serif); pointer-events: none; }
+  .edge { stroke: #4a6066; stroke-width: 1.2; }
+  .edge.fresh { stroke: var(--lamp); stroke-width: 2.2; }
+  .node { cursor: pointer; }
+  .node circle { stroke: var(--slate); stroke-width: 1.5; }
+  .node.fresh circle { stroke: var(--lamp); stroke-width: 3.5; }
+  .node text, .edge-label { font: 500 11px var(--sans); fill: var(--paper); paint-order: stroke; stroke: var(--slate); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+  .edge-label { fill: var(--lamp); font-size: 10px; }
+  svg.focused .node:not(.near) { opacity: 0.25; }
+  svg.focused .edge:not(.near) { opacity: 0.12; }
+  .node.chosen circle { stroke: var(--paper); stroke-width: 3; }
+  .legend { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; padding: 0.5rem 2rem 0.75rem; font-size: 0.78rem; color: var(--fog); }
+  .legend i { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 50%; margin-right: 0.3rem; vertical-align: -0.05rem; }
+  .legend i.ring { background: none; border: 2px solid var(--lamp); }
+  .info { position: absolute; top: 0.75rem; right: 0.75rem; width: min(20rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem); overflow-y: auto; background: var(--slate-deep); border: 1px solid var(--line); border-radius: 4px; padding: 0.9rem 1rem; font-size: 0.85rem; }
+  .info h2 { font: 600 1.05rem/1.3 var(--serif); margin: 0; }
+  .info .labels { color: var(--fog); margin: 0.1rem 0 0.6rem; }
+  .info dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.6rem; }
+  .info dt { color: var(--fog); }
+  .info dd { margin: 0; overflow-wrap: anywhere; }
+  .info h3 { font: 500 0.8rem/1.3 var(--sans); color: var(--fog); margin: 0.9rem 0 0.3rem; }
+  .info ul { list-style: none; margin: 0; padding: 0; }
+  .info li { padding: 0.15rem 0; }
+  .info li .link { text-align: left; color: var(--paper); }
+  .info li b { font-weight: 500; color: var(--fog); font-size: 0.75rem; letter-spacing: 0.02em; }
+  .info li small { color: var(--fog); }
+  .info .close { float: right; background: none; border: 0; color: var(--fog); cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 0 0 0 0.5rem; }
+
+  @media (max-width: 52rem) {
+    .play { grid-template-columns: 1fr; height: auto; min-height: 100vh; }
+    .main { height: 100vh; }
+    .here { border-left: 0; border-top: 1px solid var(--line); }
+    .bar, .story, form.act, .graph nav, .legend { padding-left: 1rem; padding-right: 1rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .turn.fresh .told { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<section class="worlds" id="worlds" hidden>
+  <h1>Choose a world</h1>
+  <p>Each world is a graph of places, people and things, and every person in it keeps their own graph of what they have seen and heard. Starting a game plays on a copy, so the world stays as it was.</p>
+  <div id="world-list"></div>
+</section>
+
+<section class="play" id="play" hidden>
+  <div class="main">
+    <header class="bar">
+      <a href="#">Worlds</a>
+      <h1 id="world-name"></h1>
+      <span class="time" id="time"></span>
+      <button class="view" id="view" aria-pressed="false" title="See the world's graph and every person's mind">Graph</button>
+    </header>
+    <div class="story" id="story" aria-live="polite"></div>
+    <div class="graph" id="graph" hidden>
+      <nav id="targets" aria-label="Whose graph"></nav>
+      <div class="canvas" id="canvas">
+        <svg id="svg" role="img" aria-label="Graph"></svg>
+        <p class="note" id="graph-note" hidden></p>
+        <aside class="info" id="info" hidden></aside>
+      </div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <form class="act" id="act">
+      <input id="prompt" autocomplete="off" maxlength="1000" placeholder="What do you do?" aria-label="What do you do?">
+      <button class="start" id="send">Do it</button>
+      <p class="hint" id="hint">Say what you do in plain words: walk somewhere, talk to someone, look closer at something, use what you carry.</p>
+    </form>
+  </div>
+  <aside class="here" id="here"></aside>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+let game = null;      // id of the game being played
+let busy = false;
+
+async function api(path, body) {
+  const options = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
+  const response = await fetch("/api" + path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || response.statusText);
+  return data;
+}
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "class" ? node.className = v : node.setAttribute(k, v);
+  node.append(...children.filter(c => c != null && c !== false));
+  return node;
+}
+
+const firstClause = text => (text || "").split(/[,.;]/)[0].trim();
+const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
+// Strangers are described by their looks until the player learns their name.
+const who = person => person.known ? person.name : capital(firstClause(person.looks || person.description));
+
+/* Picking a world */
+
+async function showWorlds() {
+  $("play").hidden = true;
+  $("worlds").hidden = false;
+  document.title = "Choose a world";
+  const list = $("world-list");
+  list.replaceChildren(el("p", { class: "empty" }, "Reading the saves…"));
+  let games;
+  try { games = await api("/games"); }
+  catch (e) { return list.replaceChildren(el("p", { class: "empty" }, `Could not read the saves: ${e.message}. Is the server running?`)); }
+  const played = copies => copies.length ? el("ul", { class: "copies" }, ...copies.map(c => el("li", {},
+    el("a", { href: "#" + c.id, class: "link" }, `Continue ${c.id}`),
+    `, ${c.turns} ${c.turns === 1 ? "turn" : "turns"} played, ${c.time}`))) : null;
+  const worlds = games.filter(g => !g.from && !g.turns);
+  const orphans = games.filter(g => !g.from && g.turns);
+  list.replaceChildren(...worlds.map(world => {
+    const start = el("button", { class: "start" }, "Start a new game");
+    start.onclick = async () => {
+      start.disabled = true;
+      start.textContent = "Copying the world…";
+      try { location.hash = (await api("/games", { from: world.id })).game; }
+      catch (e) { start.textContent = `Could not start: ${e.message}`; }
+    };
+    return el("article", { class: "world" },
+      el("h2", {}, world.name),
+      el("p", { class: "about" }, world.description),
+      start,
+      played(games.filter(g => g.from === world.id)));
+  }), orphans.length ? el("article", { class: "world" }, el("h2", {}, "Other games in progress"), played(orphans)) : "");
+}
+
+/* Playing */
+
+function turnNode(prompt, narration, when) {
+  const told = el("div", { class: "told" }, ...String(narration).split(/\n+/).filter(Boolean)
+    .map(line => el("p", { class: /^[^"]{1,60}:\s*"/.test(line) ? "line" : "" }, line)));
+  return el("article", { class: "turn" }, el("p", { class: "said" }, prompt), told, when ? el("span", { class: "when" }, when) : null);
+}
+
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+function scrollDown(behavior = calm.matches ? "instant" : "smooth") { $("story").scrollTo({ top: $("story").scrollHeight, behavior }); }
+
+async function showGame(id) {
+  game = id;
+  graphs = {};
+  target = "world";
+  lastChanged = null;
+  setView("story");
+  $("worlds").hidden = true;
+  $("play").hidden = false;
+  $("story").replaceChildren();
+  $("world-name").textContent = "";
+  $("time").textContent = "";
+  let turns;
+  try { turns = await api(`/games/${id}/story`); }
+  catch (e) {
+    $("act").hidden = true;
+    return $("story").replaceChildren(el("p", { class: "empty" }, `This game could not be opened (${e.message}). `, el("a", { href: "#" }, "Choose a world"), " to start a new one."));
+  }
+  $("act").hidden = false;
+  $("story").append(...turns.map(t => turnNode(t.prompt, t.narration, t.time)));
+  scrollDown("instant");
+  document.fonts.ready.then(() => scrollDown("instant"));
+  await refreshHere();
+  if (!turns.length) play("look around");
+  else $("prompt").focus();
+}
+
+async function refreshHere() {
+  const here = $("here");
+  here.replaceChildren(el("p", { class: "waiting" }, "Elsewhere, time passes…"));
+  let s;
+  try { s = await api(`/games/${game}/state`); }
+  catch (e) { return here.replaceChildren(el("p", { class: "waiting" }, `Could not read where you are: ${e.message}`)); }
+  $("time").textContent = s.time;
+  $("world-name").textContent = document.title = s.world;
+  const within = [...s.within].sort((a, b) => a.depth - b.depth).map(p => p.name).join(", in ");
+  const items = s.items.filter(i => !i.hidden);
+  const section = (title, entries, empty) => [el("h3", {}, title), entries.length ? el("ul", {}, ...entries) : el("p", { class: "waiting" }, empty)];
+  people = s.npcs;
+  const me = s.player;
+  $("prompt").placeholder = `What do you do, ${me.name.split(" ")[0]}?`;
+  $("prompt").setAttribute("aria-label", $("prompt").placeholder);
+  here.replaceChildren(
+    el("section", { class: "you" }, el("h2", {}, `You are ${me.name}`), me.role ? el("p", { class: "role" }, capital(me.role)) : null,
+      el("p", { class: "why" }, me.reason || me.description)),
+    el("h2", {}, s.place.name),
+    el("p", { class: "place" }, s.place.description),
+    within ? el("p", { class: "within" }, "In " + within) : null,
+    ...section("People here", s.people.map(p => el("li", {}, who(p))), "Nobody else is here."),
+    ...section("Things here", items.map(i => el("li", {}, i.name)), "Nothing you can see."),
+    ...section("Ways out", s.exits.map(x => el("li", {}, x.name,
+      el("small", {}, [x.minutes != null ? `${x.minutes} min walk` : null, x.door ? `${x.door}${x.locked ? ", locked" : ""}` : null].filter(Boolean).join(", ")))), "No way out."),
+    // Money and other counts are plain number properties on the player (coins: 3), not items.
+    ...section("You carry", [...Object.entries(s.player).filter(([, v]) => typeof v === "number").map(([k, v]) => el("li", {}, `${v} ${k.replace(/_/g, " ")}`)),
+      ...s.player.carries.map(i => el("li", {}, i.name))], "Nothing."));
+}
+
+async function play(prompt) {
+  if (busy) return;
+  busy = true;
+  if (view === "graph") setView("story");
+  $("prompt").disabled = $("send").disabled = true;
+  $("prompt").value = "";
+  const node = turnNode(prompt, "…");
+  node.classList.add("pending");
+  $("story").querySelector(".empty")?.remove();
+  $("story").append(node);
+  scrollDown();
+  const started = Date.now();
+  const tick = setInterval(() => node.querySelector(".told p").textContent = `Playing your turn, ${Math.round((Date.now() - started) / 1000)} s`, 1000);
+  try {
+    const result = await api(`/games/${game}/turn`, { prompt });
+    lastChanged = result.changed;
+    turnsPlayed++;
+    const done = turnNode(prompt, result.narration);
+    done.classList.add("fresh");
+    node.replaceWith(done);
+  } catch (e) {
+    node.classList.replace("pending", "failed");
+    $("prompt").value = prompt;
+    node.querySelector(".told").replaceChildren(el("p", {}, `The turn did not play: ${e.message}. Your words are still in the box; try again.`));
+  } finally {
+    clearInterval(tick);
+    busy = false;
+    $("prompt").disabled = $("send").disabled = false;
+    $("prompt").focus();
+    scrollDown();
+  }
+  await refreshHere();
+}
+
+/* The graph: the world as the narrator keeps it, or one person's mind */
+
+const SVG = "http://www.w3.org/2000/svg";
+const COLORS = { World: "#93a3a1", Place: "#6fa79b", Character: "#d4879c", Player: "#ebe4d2", Item: "#8fa8d8", Group: "#9cc27f",
+  Event: "#b49ad6", Self: "#ebe4d2", Memory: "#7d8f99", Goal: "#9cc27f", Routine: "#5f8f86" };
+const RADIUS = { World: 10, Place: 9, Self: 11, Player: 10, Character: 9, Item: 6, Memory: 5, Routine: 5, Goal: 6 };
+const kind = n => ["Player", "Self"].find(l => n.labels.includes(l)) || n.labels[0] || "Node";
+const radius = n => RADIUS[kind(n)] || 7;
+const title = n => String(n.props.name || n.props.text || n.props.what || n.id);
+const short = text => text.length > 26 ? text.slice(0, 25) + "…" : text;
+const edgeKey = e => `${e.source}|${e.type}|${e.target}`;
+// World minutes (the clock, when a memory was made, when someone was last seen) read as day and time.
+const TIMES = new Set(["at", "seen", "minute", "meanwhile_at"]);
+const two = n => String(n).padStart(2, "0");
+const clock = m => m < 0 ? "before day 1" : `day ${Math.floor(m / 1440) + 1}, ${two(Math.floor(m % 1440 / 60))}:${two(m % 60)}`;
+const shown = (k, v) => TIMES.has(k) && typeof v === "number" ? clock(v) : typeof v === "object" ? JSON.stringify(v) : String(v);
+
+let view = "story";       // story or graph
+let target = "world";     // world or npc:<id>
+let people = [];          // the game's NPCs, from /state
+let lastChanged = null;   // the last turn's `changed`, for the world graph
+let turnsPlayed = 0;
+let graphs = {};          // per target: node positions, what was seen last time, what changed, zoom, chosen node
+let drawing = 0;
+
+function svg(tag, attrs = {}, ...children) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  node.append(...children);
+  return node;
+}
+
+function hash(text) {
+  let h = 2166136261;
+  for (const c of text) h = Math.imul(h ^ c.codePointAt(0), 16777619);
+  return (h >>> 0) / 4294967296;
+}
+
+function setView(next) {
+  view = next;
+  $("story").hidden = next !== "story";
+  $("graph").hidden = next !== "graph";
+  $("view").setAttribute("aria-pressed", next === "graph");
+  if (next === "graph") { drawTargets(); drawGraph(); }
+  else scrollDown("instant");
+}
+$("view").onclick = () => setView(view === "graph" ? "story" : "graph");
+
+function drawTargets() {
+  if (target !== "world" && !people.some(p => `npc:${p.id}` === target)) target = "world";
+  const options = [["world", "The world"], ...people.map(p => [`npc:${p.id}`, `${p.name.split(" ")[0]}'s mind`])];
+  $("targets").replaceChildren(...options.map(([id, label]) => {
+    const b = el("button", { type: "button", "aria-pressed": id === target }, label);
+    b.onclick = () => { target = id; drawTargets(); drawGraph(); };
+    return b;
+  }));
+}
+
+function note(text) {
+  $("graph-note").hidden = !text;
+  $("graph-note").textContent = text || "";
+}
+
+async function drawGraph() {
+  const want = target, ticket = ++drawing;
+  note(busy ? "Waiting for the turn to finish…" : "Reading the graph…");
+  let g;
+  try { g = await api(`/games/${game}/graph?target=${encodeURIComponent(want)}`); }
+  catch (e) { if (ticket === drawing) note(`Could not read the graph: ${e.message}`); return; }
+  if (ticket !== drawing || view !== "graph") return;
+  note(g.nodes.length ? "" : "This graph is empty.");
+  const memo = graphs[want] ||= { pos: new Map(), seen: null, fresh: { nodes: new Set(), edges: new Set() }, turn: turnsPlayed, box: null, chosen: null };
+  // What changed since the last look at this graph; kept until a later turn changes something or brings no change.
+  // The clock moves every turn, so it does not count as a change.
+  const sig = n => n.labels.join() + JSON.stringify({ ...n.props, minute: 0, meanwhile_at: 0 });
+  if (memo.seen) {
+    const nodes = new Set(g.nodes.filter(n => memo.seen.nodes.get(n.id) !== sig(n)).map(n => n.id));
+    const edges = new Set(g.edges.filter(e => memo.seen.edges.get(edgeKey(e)) !== JSON.stringify(e.props)).map(edgeKey));
+    if (nodes.size || edges.size || memo.turn !== turnsPlayed) Object.assign(memo, { fresh: { nodes, edges }, turn: turnsPlayed });
+  }
+  memo.seen = { nodes: new Map(g.nodes.map(n => [n.id, sig(n)])), edges: new Map(g.edges.map(e => [edgeKey(e), JSON.stringify(e.props)])) };
+  const fresh = { nodes: new Set(memo.fresh.nodes), edges: new Set(memo.fresh.edges) };
+  if (want === "world" && lastChanged) {
+    lastChanged.nodes.forEach(id => fresh.nodes.add(id));
+    lastChanged.edges.forEach(e => fresh.edges.add(edgeKey(e)));
+  }
+  layout(g, memo.pos);
+  render(g, memo, fresh);
+}
+
+// Force layout (Fruchterman-Reingold). Nodes keep their place between turns; a new node starts next to a neighbour.
+function layout(g, pos) {
+  const ids = g.nodes.map(n => n.id), count = ids.length, k = 70;
+  if (!count) return;
+  const index = new Map(ids.map((id, i) => [id, i]));
+  const links = g.edges.filter(e => index.has(e.source) && index.has(e.target) && e.source !== e.target)
+    .map(e => [index.get(e.source), index.get(e.target)]);
+  const near = ids.map(() => []);
+  for (const [a, b] of links) { near[a].push(ids[b]); near[b].push(ids[a]); }
+  for (const id of [...pos.keys()]) if (!index.has(id)) pos.delete(id);
+  const spread = k * Math.sqrt(count);
+  const placed = ids.filter(id => !pos.has(id));
+  for (const id of placed) {
+    const anchor = near[index.get(id)].find(o => pos.has(o));
+    const angle = hash(id) * 2 * Math.PI, r = anchor ? k * 0.7 : spread * (0.2 + 0.8 * hash(id + "r"));
+    const base = anchor ? pos.get(anchor) : { x: 0, y: 0 };
+    pos.set(id, { x: base.x + r * Math.cos(angle), y: base.y + r * Math.sin(angle) });
+  }
+  const P = ids.map(id => pos.get(id));
+  const fromScratch = placed.length > count / 3;
+  const steps = fromScratch ? 400 : 150, start = fromScratch ? spread / 4 : k / 2;
+  for (let s = 0; s < steps; s++) {
+    const heat = start * (1 - s / steps) + 0.5;
+    const d = P.map(p => ({ x: -p.x * 0.4, y: -p.y * 0.4 }));  // gravity keeps loose nodes and parts in view
+    for (let i = 0; i < count; i++) for (let j = i + 1; j < count; j++) {
+      const dx = P[i].x - P[j].x, dy = P[i].y - P[j].y, f = k * k / Math.max(dx * dx + dy * dy, 1);
+      d[i].x += dx * f; d[i].y += dy * f; d[j].x -= dx * f; d[j].y -= dy * f;
+    }
+    for (const [a, b] of links) {
+      const dx = P[a].x - P[b].x, dy = P[a].y - P[b].y, f = Math.hypot(dx, dy) / k;
+      d[a].x -= dx * f; d[a].y -= dy * f; d[b].x += dx * f; d[b].y += dy * f;
+    }
+    P.forEach((p, i) => {
+      const len = Math.hypot(d[i].x, d[i].y) || 1, step = Math.min(len, heat);
+      p.x += d[i].x / len * step; p.y += d[i].y / len * step;
+    });
+  }
+}
+
+function render(g, memo, fresh) {
+  const root = $("svg"), byId = new Map(g.nodes.map(n => [n.id, n]));
+  const edges = g.edges.filter(e => byId.has(e.source) && byId.has(e.target) && e.source !== e.target);
+  const at = id => memo.pos.get(id);
+  if (!memo.box) memo.box = fit(g, memo.pos);
+  const lines = edges.map(e => {
+    const a = at(e.source), b = at(e.target), len = Math.hypot(b.x - a.x, b.y - a.y) || 1, r = radius(byId.get(e.target)) + 3;
+    return svg("line", { class: "edge" + (fresh.edges.has(edgeKey(e)) ? " fresh" : ""), x1: a.x, y1: a.y,
+      x2: b.x - (b.x - a.x) / len * r, y2: b.y - (b.y - a.y) / len * r, "marker-end": `url(#${fresh.edges.has(edgeKey(e)) ? "lit" : "tip"})` });
+  });
+  const dots = g.nodes.map(n => {
+    const p = at(n.id), r = radius(n);
+    const dot = svg("g", { class: "node" + (fresh.nodes.has(n.id) ? " fresh" : ""), transform: `translate(${p.x} ${p.y})`, tabindex: 0 },
+      svg("title", {}, title(n)),
+      svg("circle", { r, fill: COLORS[kind(n)] || "#93a3a1" }),
+      svg("text", { y: r + 12, "text-anchor": "middle" }, short(title(n))));
+    dot.onclick = event => { event.stopPropagation(); choose(n.id); };
+    dot.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); choose(n.id); } };
+    return dot;
+  });
+  const arrow = (id, color) => svg("marker", { id, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" },
+    svg("path", { d: "M0 1 L9 5 L0 9 z", fill: color }));
+  const labels = svg("g");
+  root.replaceChildren(svg("defs", {}, arrow("tip", "#4a6066"), arrow("lit", "#e3a857")), svg("g", {}, ...lines), svg("g", {}, ...dots), labels);
+  applyBox(memo.box);
+
+  function choose(id) {
+    memo.chosen = id && byId.has(id) ? id : null;
+    root.classList.toggle("focused", !!memo.chosen);
+    labels.replaceChildren();
+    const mine = memo.chosen ? edges.map((e, i) => [e, i]).filter(([e]) => e.source === id || e.target === id) : [];
+    const near = new Set([id, ...mine.flatMap(([e]) => [e.source, e.target])]);
+    g.nodes.forEach((n, i) => { dots[i].classList.toggle("near", near.has(n.id)); dots[i].classList.toggle("chosen", n.id === memo.chosen); });
+    lines.forEach(line => line.classList.remove("near"));
+    const pairs = {};
+    for (const [e, i] of mine) {
+      lines[i].classList.add("near");
+      const a = at(e.source), b = at(e.target), pair = [e.source, e.target].sort().join("|"), nth = pairs[pair] = (pairs[pair] ?? -1) + 1;
+      labels.append(svg("text", { class: "edge-label", x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 3 + nth * 12, "text-anchor": "middle" }, e.type));
+    }
+    showInfo(memo.chosen && byId.get(memo.chosen), mine.map(([e]) => e), byId, choose);
+  }
+  choose(memo.chosen);
+  drawLegend(g, fresh);
+  panZoom(root, memo, () => choose(null), () => { memo.box = fit(g, memo.pos); applyBox(memo.box); });
+}
+
+function fit(g, pos) {
+  const ps = g.nodes.map(n => pos.get(n.id));
+  if (!ps.length) return { x: -100, y: -100, w: 200 };
+  const xs = ps.map(p => p.x), ys = ps.map(p => p.y), pad = 60;
+  const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
+  const rect = $("svg").getBoundingClientRect(), aspect = rect.height / rect.width || 1;
+  const w = Math.max(x1 - x0, (y1 - y0) / aspect);
+  return { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - w * aspect / 2, w };
+}
+
+function applyBox(box) {
+  const rect = $("svg").getBoundingClientRect();
+  $("svg").setAttribute("viewBox", `${box.x} ${box.y} ${box.w} ${box.w * (rect.height / rect.width || 1)}`);
+}
+
+// Drag the background to pan, wheel to zoom, a click on the background lets go of the chosen node, double click fits.
+function panZoom(root, memo, clear, refit) {
+  const scale = () => memo.box.w / root.getBoundingClientRect().width;
+  root.onwheel = event => {
+    event.preventDefault();
+    const rect = root.getBoundingClientRect(), s = scale(), f = Math.exp(event.deltaY * 0.0015);
+    const gx = memo.box.x + (event.clientX - rect.left) * s, gy = memo.box.y + (event.clientY - rect.top) * s;
+    memo.box = { x: gx - (gx - memo.box.x) * f, y: gy - (gy - memo.box.y) * f, w: memo.box.w * f };
+    applyBox(memo.box);
+  };
+  root.onpointerdown = event => {
+    if (event.target.closest(".node")) return;
+    const start = { x: event.clientX, y: event.clientY, box: { ...memo.box } }, s = scale();
+    let moved = false;
+    root.setPointerCapture(event.pointerId);
+    root.classList.add("panning");
+    root.onpointermove = e => {
+      moved ||= Math.hypot(e.clientX - start.x, e.clientY - start.y) > 4;
+      memo.box = { ...start.box, x: start.box.x - (e.clientX - start.x) * s, y: start.box.y - (e.clientY - start.y) * s };
+      applyBox(memo.box);
+    };
+    root.onpointerup = () => {
+      root.onpointermove = root.onpointerup = null;
+      root.classList.remove("panning");
+      if (!moved) clear();
+    };
+  };
+  root.ondblclick = event => { if (!event.target.closest(".node")) refit(); };
+}
+
+function showInfo(n, mine, byId, choose) {
+  const info = $("info");
+  info.hidden = !n;
+  if (!n) return;
+  const props = Object.entries(n.props).filter(([k]) => k !== "name" && !(k === "id" && n.id === n.props.id));
+  const close = el("button", { class: "close", type: "button", "aria-label": "Close" }, "×");
+  close.onclick = () => choose(null);
+  const link = id => { const name = title(byId.get(id)), b = el("button", { class: "link", type: "button", title: name }, name.length > 90 ? name.slice(0, 89) + "…" : name); b.onclick = () => choose(id); return b; };
+  const extra = e => Object.keys(e.props).length ? el("small", {}, " (" + Object.entries(e.props).map(([k, v]) => `${k.replace(/_/g, " ")} ${shown(k, v)}`).join(", ") + ")") : null;
+  const out = mine.filter(e => e.source === n.id), into = mine.filter(e => e.target === n.id && e.source !== n.id);
+  info.replaceChildren(...[close,
+    el("h2", {}, title(n)),
+    el("p", { class: "labels" }, n.labels.join(", "), n.props.id ? ` · ${n.props.id}` : ""),
+    props.length ? el("dl", {}, ...props.flatMap(([k, v]) => [el("dt", {}, k.replace(/_/g, " ")), el("dd", {}, shown(k, v))])) : null,
+    out.length ? el("h3", {}, "Points to") : null,
+    out.length ? el("ul", {}, ...out.map(e => el("li", {}, el("b", {}, e.type), " ", link(e.target), extra(e)))) : null,
+    into.length ? el("h3", {}, "Pointed to by") : null,
+    into.length ? el("ul", {}, ...into.map(e => el("li", {}, link(e.source), " ", el("b", {}, e.type), extra(e)))) : null].filter(Boolean));
+}
+
+function drawLegend(g, fresh) {
+  const counts = {};
+  g.nodes.forEach(n => counts[kind(n)] = (counts[kind(n)] || 0) + 1);
+  const changed = g.nodes.filter(n => fresh.nodes.has(n.id)).length + g.edges.filter(e => fresh.edges.has(edgeKey(e))).length;
+  $("legend").replaceChildren(
+    ...Object.entries(counts).map(([k, c]) => el("span", {}, el("i", { style: `background:${COLORS[k] || "#93a3a1"}` }), `${k} ${c}`)),
+    el("span", {}, `${g.edges.length} relationships`),
+    changed ? el("span", {}, el("i", { class: "ring" }), `${changed} changed since you last looked`) : "");
+}
+
+$("act").onsubmit = event => {
+  event.preventDefault();
+  const prompt = $("prompt").value.trim();
+  if (prompt) play(prompt);
+};
+
+function route() {
+  const id = decodeURIComponent(location.hash.slice(1));
+  id ? showGame(id) : showWorlds();
+}
+window.onhashchange = route;
+route();
+</script>
+</body>
+</html>
