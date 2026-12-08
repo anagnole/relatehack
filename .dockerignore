@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+.venv
+.claude
+.DS_Store
+**/__pycache__
+docs
+saves/*
+!saves/sample
+!saves/gull_cove
+!saves/saint_brannoc_abbey

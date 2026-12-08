@@ -1,7 +1,9 @@
 """The game's web server: python -m app.server [port], then open http://127.0.0.1:8000"""
+import hashlib
 import inspect
 import json
 import mimetypes
+import os
 import re
 import secrets
 import shutil
@@ -10,6 +12,7 @@ import threading
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -18,23 +21,72 @@ from app import image, settings
 from engine import generate, narrator, store
 
 WEB = Path(__file__).resolve().parent / "web"
+BUNDLED = Path(__file__).resolve().parent.parent / "saves"
 GAME_ID = re.compile(r"[a-z0-9_-]+")
+TOKEN = re.compile(r"[0-9a-f]{32}")
+PUBLIC = os.environ.get("PUBLIC") == "1"
+TEMPLATES = tuple(t.strip() for t in os.environ.get("TEMPLATES", "sample,gull_cove,saint_brannoc_abbey").split(",") if t.strip())
+LIMITS = {"turns": int(os.environ.get("DAILY_TURNS") or 150), "builds": int(os.environ.get("DAILY_BUILDS") or 3)}
+REACHED = {
+    "turns": "That is all {limit} turns this demo gives each player in a day. Come back tomorrow, or run the game yourself from github.com/anagnole/relatehack.",
+    "builds": "That is all {limit} new worlds this demo builds for each player in a day. Your worlds are still here to play, or come back tomorrow.",
+}
 WORLD = "MATCH (w:World) RETURN w.name AS name, w.description AS description, w.minute AS minute"
 WORLD_CARD = ("MATCH (w:World) OPTIONAL MATCH (p:Place) WITH w, count(p) AS places "
               "RETURN w.name AS name, w.description AS description, w.setting AS setting, w.art_style AS art_style, w.minute AS minute, places")
 STAGES = 6
 NPC_NAMES ="MATCH (c:Character) WHERE c.id IN $ids RETURN c.id AS id, c.name AS name ORDER BY name"
 
-# Relate connections only work on the thread that opened them, so every engine call runs on this one thread.
-engine = ThreadPoolExecutor(max_workers=1)
+workers = {}
+workers_lock = threading.Lock()
+usage_lock = threading.Lock()
 builds = {}
 builds_lock = threading.Lock()
 
 
-def check(game_id):
-    if not GAME_ID.fullmatch(game_id or "") or not (store.SAVES / game_id / "world.rl").exists():
+class Limit(Exception):
+    pass
+
+
+def on(game_id, fn, *args):
+    with workers_lock:
+        if game_id not in workers:
+            workers[game_id] = ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"game-{game_id}"[:40])
+        worker = workers[game_id]
+    return worker.submit(fn, *args).result()
+
+
+def prefix(player):
+    return f"{player}-" if player else ""
+
+
+def visible(game_id, player, shared=False):
+    return not PUBLIC or game_id.startswith(prefix(player)) or (shared and game_id in TEMPLATES)
+
+
+def check(game_id, player="", shared=False):
+    if not GAME_ID.fullmatch(game_id or "") or not (store.SAVES / game_id / "world.rl").exists() or not visible(game_id, player, shared):
         raise FileNotFoundError(f"no game {game_id!r}")
     return game_id
+
+
+def spend(player, kind):
+    if not PUBLIC or LIMITS[kind] <= 0:
+        return
+    path = store.SAVES / "players" / player / "usage.json"
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    with usage_lock:
+        try:
+            used = json.loads(path.read_text())
+        except (OSError, ValueError):
+            used = {}
+        if used.get("day") != today:
+            used = {"day": today}
+        if used.get(kind, 0) >= LIMITS[kind]:
+            raise Limit(REACHED[kind].format(limit=LIMITS[kind]))
+        used[kind] = used.get(kind, 0) + 1
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(used))
 
 
 def reading(game_id, read):
@@ -47,14 +99,20 @@ def reading(game_id, read):
         store.close_game(game_id)
 
 
-def games():
+def card(game_id):
+    return reading(game_id, lambda npcs: store.plain(store.store(game_id).execute(WORLD_CARD).data()[0]))
+
+
+def games(player=""):
     """Every save with its world's name. A save with turns played, or copied by the app, is a game in progress:
     'from' names the world it belongs to (the copy's source, else the unplayed world with the same name)."""
     found = []
     for path in sorted(p for p in store.SAVES.iterdir() if (p / "world.rl").exists() and not (p / "building").exists()):
         game_id = path.name
+        if not visible(game_id, player, shared=True):
+            continue
         try:
-            world = reading(game_id, lambda npcs: store.plain(store.store(game_id).execute(WORLD_CARD).data()[0]))
+            world = on(game_id, card, game_id)
         except Exception as e:
             print(f"skipping saves/{game_id}: {e}", file=sys.stderr)
             continue
@@ -73,14 +131,15 @@ def games():
     return found
 
 
-def copy_game(source):
+def copy_game(source, player=""):
     narrator.wait(source)
+    base = prefix(player) + source.removeprefix(prefix(player))
     n = 1
-    while (store.SAVES / f"{source}_{n}").exists():
+    while (store.SAVES / f"{base}_{n}").exists():
         n += 1
-    shutil.copytree(store.SAVES / source, store.SAVES / f"{source}_{n}")
-    (store.SAVES / f"{source}_{n}" / "from").write_text(source)
-    return {"game": f"{source}_{n}"}
+    shutil.copytree(store.SAVES / source, store.SAVES / f"{base}_{n}")
+    (store.SAVES / f"{base}_{n}" / "from").write_text(source)
+    return {"game": f"{base}_{n}"}
 
 
 def state(game_id):
@@ -97,7 +156,7 @@ def state(game_id):
 
 
 def graph(game_id, target):
-    if target.startswith("npc:") and not settings.load()["minds"]:
+    if target.startswith("npc:") and not settings.load(settings.owner(game_id))["minds"]:
         raise LookupError("characters' minds are hidden in Settings")
     try:
         return reading(game_id, lambda npcs: store.graph(game_id, target))
@@ -116,16 +175,16 @@ def map_data(game_id):
     return reading(game_id, lambda npcs: store.map_data(game_id))
 
 
-def read_settings():
-    return {**settings.load(), "models": image.MODELS, "default_model": image.model_id(chosen=False)}
+def read_settings(player=""):
+    return {**settings.load(player), "models": image.MODELS, "default_model": image.model_id(chosen=False)}
 
 
-def save_settings(body):
-    settings.save(body)
-    return read_settings()
+def save_settings(body, player=""):
+    settings.save(body, player)
+    return read_settings(player)
 
 
-def start_build(body):
+def start_build(body, player=""):
     setting, situation = ((body.get(k) or "").strip() or None for k in ("setting", "situation"))
     if len(setting or "") > 1000 or len(situation or "") > 1000:
         raise ValueError("the world and the situation are 1000 characters at most")
@@ -138,15 +197,26 @@ def start_build(body):
     accepts = inspect.signature(generate.new_game).parameters
     if "situation" not in accepts and (situation or not setting):
         raise ValueError("this generator needs a world description; random worlds and situations are not in yet")
-    job = secrets.token_hex(4)
+    spend(player, "builds")
+    job = secrets.token_hex(8)
     with builds_lock:
         builds[job] = {"job": job, "stage": "Starting", "done": 0, "total": STAGES + (0 if setting else 1), "started": time.time(),
-                       "size": size, "npcs": npcs, "game": None, "error": None}
-    threading.Thread(target=build, args=(job, setting, situation, size, npcs, accepts), daemon=True).start()
-    return building(job)
+                       "size": size, "npcs": npcs, "game": None, "error": None, "player": player}
+    threading.Thread(target=build, args=(job, setting, situation, size, npcs, accepts, player), daemon=True).start()
+    return building(job, player)
 
 
-def build(job, setting, situation, size, npcs, accepts):
+def claim(game_id, player):
+    if not player:
+        return game_id
+    name, n = f"{player}-{game_id}", 2
+    while (store.SAVES / name).exists():
+        name, n = f"{player}-{game_id}_{n}", n + 1
+    (store.SAVES / game_id).rename(store.SAVES / name)
+    return name
+
+
+def build(job, setting, situation, size, npcs, accepts, player=""):
     def progress(stage, done, total):
         with builds_lock:
             builds[job].update(stage=stage, done=done, total=total)
@@ -155,7 +225,7 @@ def build(job, setting, situation, size, npcs, accepts):
     if "situation" in accepts:
         options |= {"situation": situation, "progress": progress}
     try:
-        game_id = generate.new_game(**options)
+        game_id = claim(generate.new_game(**options), player)
         with builds_lock:
             builds[job].update(game=game_id, stage="Ready", done=builds[job]["total"])
     except Exception as e:
@@ -164,60 +234,60 @@ def build(job, setting, situation, size, npcs, accepts):
             builds[job]["error"] = str(e) or type(e).__name__
 
 
-def building(job):
+def building(job, player=""):
     with builds_lock:
-        if job not in builds:
+        if job not in builds or builds[job]["player"] != player:
             raise LookupError(f"no world being built as {job!r}")
-        return {**builds[job], "seconds": round(time.time() - builds[job]["started"])}
+        found = {key: value for key, value in builds[job].items() if key != "player"}
+    return {**found, "seconds": round(time.time() - found["started"])}
 
 
-def turn(game_id, prompt):
+def turn(game_id, prompt, player=""):
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 1000:
         raise ValueError("prompt must be 1 to 1000 characters")
+    spend(player, "turns")
     accepts = inspect.signature(narrator.play_turn).parameters
-    chosen = {key: value for key, value in settings.load().items() if key in ("difficulty", "language", "length") and key in accepts}
+    chosen = {key: value for key, value in settings.load(settings.owner(game_id)).items() if key in ("difficulty", "language", "length") and key in accepts}
     result = narrator.play_turn(game_id, prompt.strip(), **chosen)
     number = len(image.turns(game_id))
     image.start(game_id, number, result["image_prompt"])
     return {**result, "turn": number}
 
 
-def route(method, parts, query, body):
-    """Map a request to an engine call; returns (function, args)."""
+def route(method, parts, query, body, player=""):
+    """Map a request to a call; returns (game whose thread runs it, or None, function, args)."""
     if method == "GET" and parts == ["games"]:
-        return games, ()
+        return None, games, (player,)
     if method == "POST" and parts == ["games"]:
-        return copy_game, (check(body.get("from")),)
+        source = check(body.get("from"), player, shared=True)
+        return source, copy_game, (source, player)
     if parts == ["settings"]:
-        return (read_settings, ()) if method == "GET" else (save_settings, (body,))
+        return (None, read_settings, (player,)) if method == "GET" else (None, save_settings, (body, player))
     if method == "POST" and parts == ["worlds"]:
-        return start_build, (body,)
+        return None, start_build, (body, player)
     if method == "GET" and len(parts) == 2 and parts[0] == "worlds":
-        return building, (parts[1],)
+        return None, building, (parts[1], player)
+    if len(parts) == 3 and parts[0] == "games" and method == "GET" and parts[2] == "cover":
+        return None, image.cover, (check(parts[1], player, shared=True),)
     if len(parts) == 3 and parts[0] == "games":
-        game_id, what = check(parts[1]), parts[2]
+        game_id, what = check(parts[1], player), parts[2]
         if method == "GET" and what == "state":
-            return state, (game_id,)
+            return game_id, state, (game_id,)
         if method == "GET" and what == "graph":
-            return graph, (game_id, query.get("target", ["world"])[0])
+            return game_id, graph, (game_id, query.get("target", ["world"])[0])
         if method == "GET" and what == "story":
-            return story, (game_id,)
+            return game_id, story, (game_id,)
         if method == "POST" and what == "turn":
-            return turn, (game_id, body.get("prompt"))
+            return game_id, turn, (game_id, body.get("prompt"), player)
         if method == "GET" and what == "image":
-            return image.scene, (game_id,)
+            return None, image.scene, (game_id,)
         if method == "GET" and what == "portrait":
-            return image.portrait, (game_id,)
-        if method == "GET" and what == "cover":
-            return image.cover, (game_id,)
+            return None, image.portrait, (game_id,)
         if method == "GET" and what == "map":
-            return map_data, (game_id,)
+            return game_id, map_data, (game_id,)
     if method == "GET" and len(parts) == 4 and parts[0] == "games" and parts[2] == "images":
-        return image.image_path, (check(parts[1]), parts[3])
+        return None, image.image_path, (check(parts[1], player, shared=True), parts[3])
     raise LookupError(f"no route {method} /api/{'/'.join(parts)}")
-
-
-OFF_ENGINE = {image.scene, image.image_path, image.portrait, image.cover, read_settings, save_settings, start_build, building}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -227,18 +297,35 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.handle_request("POST")
 
+    def player(self):
+        self.new_token = None
+        if not PUBLIC:
+            return ""
+        cookie = SimpleCookie()
+        try:
+            cookie.load(self.headers.get("Cookie") or "")
+        except Exception:
+            pass
+        token = cookie["player"].value if "player" in cookie else ""
+        if not TOKEN.fullmatch(token):
+            token = self.new_token = secrets.token_hex(16)
+        return "u" + hashlib.sha256(token.encode()).hexdigest()[:12]
+
     def handle_request(self, method):
         url = urlparse(self.path)
+        player = self.player()
         if not url.path.startswith("/api/"):
             return self.static(url.path) if method == "GET" else self.send(405, {"error": "method not allowed"})
         try:
             length = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(length) or "{}") if method == "POST" else {}
-            fn, args = route(method, url.path[5:].strip("/").split("/"), parse_qs(url.query), body)
-            result = fn(*args) if fn in OFF_ENGINE else engine.submit(fn, *args).result()
+            game_id, fn, args = route(method, url.path[5:].strip("/").split("/"), parse_qs(url.query), body, player)
+            result = on(game_id, fn, *args) if game_id else fn(*args)
             if isinstance(result, Path):
                 return self.send(200, result.read_bytes(), mimetypes.guess_type(result.name)[0] or "application/octet-stream")
             self.send(200, result)
+        except Limit as e:
+            self.send(429, {"error": str(e), "limit": True})
         except (FileNotFoundError, LookupError) as e:
             self.send(404, {"error": str(e)})
         except (ValueError, AttributeError) as e:
@@ -258,21 +345,35 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        if getattr(self, "new_token", None):
+            secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+            self.send_header("Set-Cookie", f"player={self.new_token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax{secure}")
         self.end_headers()
         self.wfile.write(body)
 
 
+def prepare():
+    if os.environ.get("SAVES_DIR"):
+        store.SAVES = Path(os.environ["SAVES_DIR"]).resolve()
+    store.SAVES.mkdir(parents=True, exist_ok=True)
+    for template in TEMPLATES if store.SAVES != BUNDLED else ():
+        if (BUNDLED / template / "world.rl").exists() and not (store.SAVES / template / "world.rl").exists():
+            shutil.copytree(BUNDLED / template, store.SAVES / template, dirs_exist_ok=True)
+            print(f"copied the world {template} to {store.SAVES}")
+
+
 def main():
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"http://127.0.0.1:{port}")
+    prepare()
+    host = os.environ.get("HOST") or "127.0.0.1"
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT") or 8000)
+    server = ThreadingHTTPServer((host, port), Handler)
+    print(f"http://{host}:{port}, saves in {store.SAVES}" + (f", public: players apart, {LIMITS['turns']} turns and {LIMITS['builds']} worlds a day each" if PUBLIC else ""), flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
-        engine.shutdown()
 
 
 if __name__ == "__main__":

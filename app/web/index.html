@@ -575,7 +575,7 @@ async function api(path, body) {
   const options = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
   const response = await fetch("/api" + path, options);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || response.statusText);
+  if (!response.ok) throw Object.assign(new Error(data.error || response.statusText), { limit: !!data.limit });
   return data;
 }
 
@@ -1349,7 +1349,7 @@ async function play(prompt) {
   } catch (e) {
     node.classList.replace("pending", "failed");
     $("prompt").value = prompt;
-    node.querySelector(".told").replaceChildren(el("p", {}, `The turn did not play: ${e.message}. Your words are still in the box; try again.`));
+    node.querySelector(".told").replaceChildren(el("p", {}, e.limit ? e.message : `The turn did not play: ${e.message}. Your words are still in the box; try again.`));
   } finally {
     clearInterval(tick);
     busy = false;

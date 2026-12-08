@@ -43,13 +43,13 @@ class ImageError(Exception):
     pass
 
 
-def model_id(chosen=True):
+def model_id(chosen=True, game_id=None):
     llm.load_env()
-    return (chosen and settings.load()["image_model"]) or os.environ.get("IMAGE_MODEL") or DEFAULT_MODEL
+    return (chosen and settings.load(settings.owner(game_id))["image_model"]) or os.environ.get("IMAGE_MODEL") or DEFAULT_MODEL
 
 
-def enabled():
-    return settings.load()["pictures"]
+def enabled(game_id=None):
+    return settings.load(settings.owner(game_id))["pictures"]
 
 
 def key():
@@ -137,7 +137,7 @@ def model_slug(model):
 
 
 def render(game_id, turn, prompt, model=None, named=False):
-    model = model or model_id()
+    model = model or model_id(game_id=game_id)
     record = {"turn": turn, "model": model, "source": "compare" if named else "game"}
     try:
         data, extension, seconds, estimate, image = generate(prompt, model)
@@ -171,7 +171,7 @@ def still_file(game_id, kind):
 
 
 def paint(game_id, kind, prompt):
-    model = model_id()
+    model = model_id(game_id=game_id)
     record = {"turn": 0, "model": model, "source": kind}
     try:
         data, extension, seconds, estimate, image = generate(prompt, model, STILLS[kind])
@@ -190,7 +190,7 @@ def still(game_id, kind, prompt=None):
     if path:
         return {"status": "ready", "file": path.name}
     with lock:
-        first = bool(prompt) and (game_id, kind) not in stills and enabled()
+        first = bool(prompt) and (game_id, kind) not in stills and enabled(game_id)
         if first:
             stills[game_id, kind] = "pending"
         status = stills.get((game_id, kind), "none")
@@ -217,7 +217,7 @@ def records(game_id):
 
 
 def start(game_id, turn, prompt):
-    if not enabled():
+    if not enabled(game_id):
         return
     with lock:
         if running.get(game_id) == turn:
@@ -274,7 +274,7 @@ def main():
     prompt = played[turn - 1].get("image_prompt")
     if not prompt:
         sys.exit(f"turn {turn} has no image_prompt")
-    model = args.model or model_id()
+    model = args.model or model_id(game_id=args.game)
     print(f"turn {turn} with {model}: {prompt[:160]}…")
     record = render(args.game, turn, prompt, model, named=True)
     if record.get("error"):

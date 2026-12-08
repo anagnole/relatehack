@@ -92,6 +92,8 @@ def chat(messages, tools=None, json_mode=False, model=None, effort=None, timeout
         body = {**body, **CLAUDE_CLI_OPTIONS, "messages": flatten(turns)}
         if effort:
             body["effort"] = effort
+    elif effort:
+        body["output_config"] = {"effort": effort}
     reply = post(f"{base_url}/v1/messages", body, {"x-api-key": key, "anthropic-version": "2023-06-01"} if key else {}, timeout)
     if reply.get("type") == "error" or "content" not in reply:
         raise LLMError(f"error from {base_url}: {str(reply.get('error', reply))[:500]}")

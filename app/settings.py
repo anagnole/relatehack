@@ -3,7 +3,7 @@ import re
 
 from engine import store
 
-PATH = store.SAVES / "settings.json"
+PLAYER = re.compile(r"u[0-9a-f]{12}")
 CHOICES = {"difficulty": ("easy", "normal", "hard"), "length": ("short", "normal", "rich")}
 DEFAULTS = {"difficulty": "normal", "language": "English", "length": "normal", "pictures": True, "image_model": None, "minds": True}
 MODEL_ID = re.compile(r"[a-z0-9-]+(/[a-z0-9._-]+)+")
@@ -29,9 +29,18 @@ def check(key, value):
     raise ValueError(f"no setting {key!r}")
 
 
-def load():
+def owner(game_id):
+    head, dash, _ = (game_id or "").partition("-")
+    return head if dash and PLAYER.fullmatch(head) else ""
+
+
+def path(player=""):
+    return store.SAVES / "players" / player / "settings.json" if player else store.SAVES / "settings.json"
+
+
+def load(player=""):
     try:
-        saved = json.loads(PATH.read_text())
+        saved = json.loads(path(player).read_text())
     except (OSError, ValueError):
         saved = {}
     chosen = dict(DEFAULTS)
@@ -43,11 +52,12 @@ def load():
     return chosen
 
 
-def save(changes):
+def save(changes, player=""):
     if not isinstance(changes, dict) or not changes:
         raise ValueError("send the settings to change, e.g. {\"difficulty\": \"hard\"}")
-    chosen = load()
+    chosen = load(player)
     for key, value in changes.items():
         chosen[key] = check(key, value)
-    PATH.write_text(json.dumps(chosen, indent=1, ensure_ascii=False) + "\n")
+    path(player).parent.mkdir(parents=True, exist_ok=True)
+    path(player).write_text(json.dumps(chosen, indent=1, ensure_ascii=False) + "\n")
     return chosen
