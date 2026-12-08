@@ -71,8 +71,12 @@
   .resume { margin: 22px 0 0; color: var(--soft); font-family: var(--read); }
   .resume a { color: var(--accent); }
 
-  .top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 20px; padding: 10px 20px; background: var(--page); border-bottom: 2px solid var(--border); }
-  .top h1 { flex: 1; margin: 0; font: 600 26px/1.2 var(--font); color: var(--accent); }
+  .page { position: relative; min-height: 100vh; min-height: 100dvh; }
+  .pagehead { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 20px; max-width: 46rem; margin: 0 auto; padding: 74px 20px 0; }
+  .page.wide .pagehead { max-width: 1680px; }
+  .pagehead > div { flex: 1; min-width: 0; }
+  .pagehead .press { font-size: 20px; margin-bottom: 4px; }
+  .pagehead .saved { margin-bottom: 8px; }
   a.button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
   a.button:hover { color: var(--page); }
   .cards { max-width: 1680px; margin: 0 auto; padding: 24px 20px 48px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 24px; align-items: start; }
@@ -125,7 +129,57 @@
   .models[disabled] { opacity: 0.45; }
   .saved { color: var(--soft); font-size: 15px; }
   .play.nopictures .frame { display: none; }
-  .building h2 { margin: 0 0 16px; font-size: 28px; color: var(--accent); }
+  .maker { padding: 70px 20px 28px; }
+  .back { position: absolute; top: 18px; left: 20px; padding: 7px 16px 7px 12px; background: var(--panel); border: 2px solid var(--border); box-shadow: 3px 3px 0 var(--strip); color: var(--text); text-decoration: none; font-size: 18px; }
+  .back:hover, .back:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+  .back:active { transform: translate(3px, 3px); box-shadow: none; }
+  .panel { width: min(100%, 46rem); padding: 26px 34px 24px; background: var(--panel); border: 2px solid var(--border); box-shadow: 8px 8px 0 var(--strip); }
+  .panel .kicker, .pagehead .kicker { margin: 0 0 6px; font: 600 15px/1.2 var(--font); color: var(--soft); letter-spacing: 0.08em; text-transform: uppercase; }
+  .pagehead h1 { margin: 0; font: 600 clamp(34px, 4vw, 48px)/1.05 var(--font); color: var(--accent); text-shadow: 3px 3px 0 var(--strip); }
+  .panel h1 { margin: 0 0 18px; font: 600 clamp(34px, 4vw, 48px)/1.05 var(--font); color: var(--accent); text-shadow: 3px 3px 0 var(--strip); }
+  .panel fieldset { margin: 0 0 22px; padding: 0; border: 0; min-width: 0; }
+  .panel .label { display: block; margin: 0 0 10px; padding: 0; font: 600 17px/1.2 var(--font); color: var(--soft); text-transform: uppercase; letter-spacing: 0.08em; }
+  .panel .label small { display: block; margin-top: 3px; font: 400 15px/1.3 var(--font); text-transform: none; letter-spacing: 0.05em; }
+  .modes, .sizes { display: grid; gap: 12px; }
+  .modes { grid-template-columns: 1fr 1fr; }
+  .sizes { grid-template-columns: repeat(3, 1fr); }
+  .mode, .size { position: relative; display: flex; gap: 14px; padding: 14px 16px; background: var(--page); border: 2px solid var(--border); box-shadow: 4px 4px 0 var(--strip); cursor: pointer; transition: border-color 0.12s, background 0.12s; }
+  .mode input, .size input { position: absolute; opacity: 0; pointer-events: none; }
+  .mode b, .size b { display: block; font: 600 24px/1.15 var(--font); }
+  .mode small, .size small { display: block; margin-top: 3px; color: var(--soft); font-size: 15px; line-height: 1.4; }
+  .mode .icon { flex: 0 0 48px; height: 48px; }
+  .size { flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 14px 10px 12px; }
+  .size .icon { width: 64px; height: 40px; }
+  .icon svg { display: block; width: 100%; height: 100%; shape-rendering: crispEdges; }
+  .icon { opacity: 0.6; transition: opacity 0.12s; }
+  .mode:hover, .size:hover { border-color: var(--soft); }
+  .mode:has(input:checked), .size:has(input:checked) { border-color: var(--accent); background: #3a2b55; box-shadow: 4px 4px 0 #8a5a12; }
+  .mode:has(input:checked) b, .size:has(input:checked) b { color: var(--accent); }
+  .mode:has(input:checked) .icon, .size:has(input:checked) .icon { opacity: 1; }
+  .mode:has(input:checked)::after, .size:has(input:checked)::after { content: "chosen"; position: absolute; top: -11px; right: 10px; padding: 1px 7px; background: var(--accent); color: var(--page); font: 600 13px/1.3 var(--font); letter-spacing: 0.06em; text-transform: uppercase; }
+  .mode:has(input:focus-visible), .size:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .panel .field { color: var(--soft); }
+  .panel .field textarea { background: var(--page); }
+  .people { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 24px; }
+  .people .label { margin: 0; }
+  .stepper { display: flex; align-items: stretch; gap: 8px; }
+  .stepper input { width: 64px; height: 48px; padding: 0; background: var(--page); border: 2px solid var(--border); color: var(--accent); font: 600 26px/1 var(--font); text-align: center; appearance: textfield; -moz-appearance: textfield; }
+  .stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .stepper input:focus-visible { outline: none; border-color: var(--accent); }
+  .press { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; min-height: 48px; padding: 6px 18px; background: var(--accent); color: var(--page); border: 2px solid var(--strip); box-shadow: inset -3px -3px 0 #c98d28, inset 3px 3px 0 #ffd88a, 4px 4px 0 var(--strip); font: 600 24px/1 var(--font); text-decoration: none; cursor: pointer; }
+  .press:hover { filter: brightness(1.06); color: var(--page); }
+  .press:active { transform: translate(4px, 4px); box-shadow: inset 3px 3px 0 #c98d28, inset -3px -3px 0 #ffd88a; }
+  .press:disabled { opacity: 0.4; cursor: default; transform: none; filter: none; }
+  .press.big { width: 100%; min-height: 60px; font-size: 26px; letter-spacing: 0.06em; }
+  #build:disabled { cursor: wait; }
+  .estimate { margin: 12px 0 0; text-align: center; color: var(--soft); font-size: 15px; }
+  .panel .note { color: var(--soft); font-size: 15px; margin: 0 0 16px; }
+  .panel .error { color: var(--alarm); margin: 0 0 16px; }
+  .what { margin: 0 0 14px; color: var(--soft); }
+  .building.failed .track, .building.failed .now, .building.failed .stages:empty { display: none; }
+  @media (min-width: 1800px) and (min-height: 1100px) {
+    .maker .panel, .maker .back { zoom: 1.3; }
+  }
   .track { height: 26px; padding: 3px; background: var(--strip); border: 2px solid var(--border); }
   .fill { height: 100%; width: 0; background: repeating-linear-gradient(90deg, var(--accent) 0 14px, #c98d28 14px 16px); transition: width 0.9s linear; }
   .now { margin: 14px 0 12px; font: 600 22px/1.3 var(--font); }
@@ -150,7 +204,7 @@
   .bar .time { color: var(--text); }
   .bar .paint { color: var(--soft); font-size: 15px; }
   .bar .view[aria-pressed="true"] { background: var(--text); }
-  .labels { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 8px 20px; max-height: 30vh; overflow-y: auto; background: var(--page); }
+  .labels { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 6px 20px; max-height: 30vh; overflow-y: auto; background: var(--page); }
   .tag { font-size: 15px; line-height: 1.25; color: var(--text); background: var(--panel); border: 2px solid transparent; padding: 5px 12px; min-height: 36px; cursor: pointer; text-align: left; }
   .tag:hover { border-color: var(--accent); }
   .tag.known { background: var(--text); color: var(--page); }
@@ -160,7 +214,7 @@
   .tag.exit.first { margin-left: auto; }
   .labels .quiet { color: var(--soft); font-size: 15px; padding: 6px 0; }
 
-  .below { flex: 1 0 290px; min-height: 0; display: flex; gap: 20px; padding: 12px 20px 14px; }
+  .below { flex: 1 0 290px; min-height: 0; display: flex; gap: 20px; padding: 10px 20px 12px; }
   .log { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
   .reading { flex: 1; min-height: 0; display: flex; gap: 16px; }
   .story { flex: 1; overflow-y: auto; min-height: 0; padding-right: 6px; }
@@ -170,25 +224,38 @@
   .minimap .open { position: absolute; top: 4px; right: 6px; color: var(--soft); font: 600 13px/1.2 var(--font); pointer-events: none; }
   .minimap:hover .open { color: var(--accent); }
   .atlas { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-  .route { stroke: var(--border); stroke-width: 3; vector-effect: non-scaling-stroke; }
-  .route.seen { stroke-dasharray: 5 5; }
-  .route.locked { stroke: var(--alarm); }
-  .door { stroke: var(--soft); stroke-width: 4; vector-effect: non-scaling-stroke; }
-  .door.locked { stroke: var(--alarm); }
-  .minutes { fill: var(--soft); font-family: var(--read); }
-  .area, .route, .door, .minutes, .ring { pointer-events: none; }
-  .area rect { fill: rgba(216, 201, 230, 0.035); stroke: var(--empty); stroke-width: 2; stroke-dasharray: 2 5; vector-effect: non-scaling-stroke; }
-  .area text { fill: var(--soft); font-family: var(--font); opacity: 0.8; }
-  .place rect { fill: var(--panel); stroke: var(--soft); stroke-width: 2; vector-effect: non-scaling-stroke; }
-  .place.unseen rect { fill: var(--page); stroke: var(--soft); stroke-dasharray: 3 3; opacity: 0.8; }
-  .place.here rect { fill: var(--accent); stroke: var(--text); }
-  .place text { fill: var(--text); font-family: var(--read); paint-order: stroke; stroke: var(--strip); stroke-width: 4px; stroke-linejoin: round; }
-  .place.unseen text { fill: var(--soft); }
-  .place.here text { fill: var(--accent); font-weight: 700; }
+  .route { stroke: var(--border); stroke-width: 3; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+  .route.entered { stroke: #9d89c9; stroke-width: 4; stroke-dasharray: none; }
+  .route.locked { stroke: var(--alarm); opacity: 0.75; }
+  .door rect, .lock rect { stroke: var(--strip); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .door rect { fill: #b07a3e; }
+  .door .knob, .lock .keyhole { fill: var(--strip); stroke: none; }
+  .lock rect { fill: var(--alarm); }
+  .lock path { fill: none; stroke: var(--alarm); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+  .area, .tab, .route, .door, .lock, .minutes, .ring, .glow { pointer-events: none; }
+  .area > rect { fill: rgba(91, 74, 120, 0.13); stroke: rgba(141, 122, 181, 0.35); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .tab rect { fill: #3a2c55; }
+  .tab text { fill: var(--soft); font-family: var(--font); font-weight: 600; letter-spacing: 0.03em; }
+  .minutes rect { fill: var(--strip); }
+  .minutes text { fill: var(--soft); font-family: var(--font); letter-spacing: 0.02em; }
+  .place .tile { stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .place.visited .tile { fill: #4a3a6e; stroke: var(--soft); }
+  .place.unseen .tile { fill: var(--strip); stroke: var(--soft); stroke-dasharray: 3 3; opacity: 0.6; }
+  .place.here .tile { fill: var(--accent); stroke: var(--text); }
+  .place .shine { fill: rgba(255, 255, 255, 0.2); }
+  .place .shade { fill: rgba(0, 0, 0, 0.25); }
+  .place.here .shine { fill: #ffe2a3; }
+  .place .glow { fill: var(--accent); opacity: 0.18; }
+  .label rect { fill: rgba(18, 12, 26, 0.9); }
+  .label text { fill: var(--text); font-family: var(--font); letter-spacing: 0.02em; }
+  .place.unseen .label text { fill: var(--soft); }
+  .place.here .label rect { stroke: var(--accent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .place.here .label text { fill: var(--accent); font-weight: 600; }
   .ring { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center; animation: pulse 1.8s ease-out infinite; }
   @keyframes pulse { from { opacity: 0.9; transform: scale(0.8); } to { opacity: 0; transform: scale(1.9); } }
   .atlas .place { cursor: pointer; outline: none; }
-  .atlas .place:hover rect:not(.hit), .atlas .place:focus-visible rect:not(.hit) { stroke: var(--accent); stroke-width: 3; }
+  .atlas .place:hover .tile, .atlas .place:focus-visible .tile { stroke: var(--accent); stroke-width: 3; opacity: 1; }
+  .atlas .place:hover .label text, .atlas .place:focus-visible .label text { fill: var(--accent); }
   .place rect.hit { fill: transparent; stroke: none; }
   .turn { margin: 0 0 20px; max-width: 46rem; }
   .said { color: var(--accent); margin: 0 0 6px; }
@@ -204,7 +271,7 @@
   .turn.fresh .told { animation: appear 0.6s ease-out; }
   @keyframes appear { from { opacity: 0; } }
 
-  form.act { display: flex; gap: 10px; align-items: center; padding-top: 12px; }
+  form.act { display: flex; gap: 10px; align-items: center; padding-top: 10px; }
   form.act label { white-space: nowrap; color: var(--accent); }
   form.act input { flex: 1; min-width: 0; background: var(--panel); border: 2px solid var(--border); padding: 6px 12px; min-height: 44px; }
   form.act input::placeholder { color: var(--soft); opacity: 0.7; }
@@ -227,7 +294,7 @@
   .who .role { color: var(--accent); }
   .who .why { color: var(--soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
   .who .why.open { display: block; }
-  .inventory { margin: 0; padding: 6px; list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 52px; gap: 6px; max-height: 126px; overflow-y: auto; background: var(--strip); border: 2px solid var(--border); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  .inventory { --row: 52px; --pad: 6px; margin: 0; padding: var(--pad); list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: var(--row); gap: 6px; max-height: 126px; overflow-y: auto; background: var(--strip); border: 2px solid var(--border); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
   .inventory li { display: flex; min-width: 0; background: var(--panel); border: 2px solid var(--border); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.3); }
   .inventory li.none { background: none; border: 2px dashed var(--empty); box-shadow: none; }
   .inventory li:hover, .inventory li:focus-within { border-color: var(--accent); }
@@ -238,6 +305,18 @@
   .side .where p { margin: 0; font-size: 15px; color: var(--soft); }
   .where .within { margin-top: 6px; }
   .side .waiting { color: var(--soft); }
+  .where .about { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .side.t1 .where .about { -webkit-line-clamp: 2; }
+  .side.t2 .where .about { display: none; }
+  .side.t3 .where { display: none; }
+  .side.t4 .inventory { max-height: calc(var(--row) + 2 * var(--pad) + 4px); }
+  @media (min-width: 761px) {
+    .play { height: 100vh; height: 100dvh; min-height: 0; container-type: inline-size; }
+    .scene { display: contents; }
+    .bar, .labels { flex-shrink: 0; }
+    .frame { flex: 0 1 auto; aspect-ratio: auto; height: calc(100cqw / 3); min-height: calc(100cqw / 3.75); }
+    .below { flex: 1 0 240px; }
+  }
   @media (min-height: 1000px) { .inventory { max-height: none; } }
   @media (min-width: 1800px) and (min-height: 1000px) {
     .side { flex-basis: 480px; }
@@ -246,7 +325,7 @@
     .coin { font-size: 16px; }
     .side .who p { font-size: 15px; }
     .side h2 { font-size: 17px; }
-    .inventory { grid-auto-rows: 64px; gap: 8px; padding: 8px; }
+    .inventory { --row: 64px; --pad: 8px; gap: 8px; }
     .inventory span { font-size: 15px; }
   }
 
@@ -274,6 +353,12 @@
   .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 0 0; font-size: 14px; color: var(--soft); }
   .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; }
   .legend i.ring { background: none; border: 2px solid var(--accent); }
+  .legend i.key { box-sizing: border-box; width: 13px; height: 13px; vertical-align: -1px; border: 2px solid var(--soft); }
+  .legend i.key.here { background: var(--accent); border-color: var(--text); }
+  .legend i.key.visited { background: #4a3a6e; }
+  .legend i.key.unseen { border-style: dashed; opacity: 0.7; }
+  .legend i.key.door { width: 9px; background: #b07a3e; border: 1px solid var(--strip); }
+  .legend i.key.lock { background: var(--alarm); border: 1px solid var(--strip); }
   .info { position: absolute; top: 10px; right: 10px; width: min(21rem, calc(100% - 20px)); max-height: calc(100% - 20px); overflow-y: auto; background: var(--panel); border: 2px solid var(--border); padding: 12px 14px; font-size: 15px; }
   .info h2 { font: 600 18px/1.3 var(--font); margin: 0; }
   .info .labels-line { color: var(--soft); margin: 2px 0 10px; }
@@ -313,10 +398,18 @@
     .play.graphing .graph, .play.graphing .atlas { height: 75vh; height: 75dvh; flex: 0 0 auto; }
     .reading { flex-direction: column; }
     .minimap { flex: 0 0 170px; }
-    .top { padding: 8px 16px; gap: 14px; }
-    .top h1 { font-size: 22px; }
+    .pagehead { padding: 70px 16px 0; }
     .cards { padding: 16px 16px 40px; gap: 18px; }
     .pair { grid-template-columns: 1fr; gap: 0; }
+    .maker { padding: 70px 12px 32px; place-items: start center; }
+    .back { top: 14px; left: 12px; }
+    .panel { padding: 22px 18px 20px; box-shadow: 5px 5px 0 var(--strip); }
+    .modes { grid-template-columns: 1fr; }
+    .sizes { gap: 8px; }
+    .size { padding: 12px 4px 10px; }
+    .size b { font-size: 21px; }
+    .size small { font-size: 14px; }
+    .people { flex-wrap: wrap; }
     .choice b { font-size: 22px; }
     .game .thumb { flex-basis: 60px; height: 20px; }
     .web { opacity: 0.45; }
@@ -343,47 +436,62 @@
   </div>
 </section>
 
-<section id="load" hidden>
-  <header class="top"><a href="#">Menu</a><h1>Load worlds</h1><a class="button" href="#/new">New world</a></header>
+<section id="load" class="page wide" hidden>
+  <a class="back" href="#">&lt; Menu</a>
+  <header class="pagehead"><div><p class="kicker">Load worlds</p><h1>Your worlds</h1></div><a class="press" href="#/new">New world</a></header>
   <div class="cards" id="world-list"></div>
 </section>
 
-<section id="new" hidden>
-  <header class="top"><a href="#">Menu</a><h1>New world</h1></header>
-  <form class="sheet" id="new-form">
-    <fieldset class="options">
-      <label class="option"><input type="radio" name="mode" value="random" checked><b>Random</b><small>The game invents a world and who you are in it.</small></label>
-      <label class="option"><input type="radio" name="mode" value="describe"><b>Describe</b><small>Write the world you want and the situation you are in.</small></label>
-    </fieldset>
-    <div id="describe" hidden>
-      <label class="field">The world<textarea id="setting" rows="3" maxlength="1000" placeholder="a lighthouse island cut off by an autumn gale, 1890s"></textarea></label>
-      <label class="field">Your situation<textarea id="situation" rows="3" maxlength="1000" placeholder="you are the relief keeper's daughter, rowed out to find out why the light went dark"></textarea></label>
-      <p class="note">Either one can stay empty; the game fills in the rest.</p>
+<section id="new" class="menu maker" hidden>
+  <svg class="web" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+  <a class="back" href="#">&lt; Menu</a>
+  <div class="panel">
+    <p class="kicker">New world</p>
+    <h1 id="new-title">Build a world</h1>
+    <form id="new-form">
+      <fieldset class="modes">
+        <legend class="label">Where the world comes from</legend>
+        <label class="mode"><input type="radio" name="mode" value="random" checked><span class="icon" data-art="dice"></span><span><b>Random</b><small>The game invents a place, an era and who you are in it. Every world is new.</small></span></label>
+        <label class="mode"><input type="radio" name="mode" value="describe"><span class="icon" data-art="quill"></span><span><b>Describe</b><small>Write the world you want and the situation you start in.</small></span></label>
+      </fieldset>
+      <div id="describe" hidden>
+        <label class="field">The world<textarea id="setting" rows="3" maxlength="1000" placeholder="For example: a lighthouse island off Cornwall in 1891, cut off by an autumn gale, with a keeper's cottage, a chapel and a wreckers' cove"></textarea></label>
+        <label class="field">Your situation<textarea id="situation" rows="3" maxlength="1000" placeholder="For example: you are the relief keeper's daughter, rowed out at dusk to find out why the light went dark"></textarea></label>
+        <p class="note">Either can stay empty; the game fills in the rest.</p>
+      </div>
+      <fieldset class="sizes">
+        <legend class="label">Size</legend>
+        <label class="size"><input type="radio" name="size" value="small" checked><span class="icon" data-art="small"></span><b>Small</b><small>10 places<br>4 people<br>about 1½ min</small></label>
+        <label class="size"><input type="radio" name="size" value="medium"><span class="icon" data-art="medium"></span><b>Medium</b><small>25 places<br>6 people<br>about 2 min</small></label>
+        <label class="size"><input type="radio" name="size" value="large"><span class="icon" data-art="large"></span><b>Large</b><small>50 places<br>8 people<br>about 3 min</small></label>
+      </fieldset>
+      <div class="people">
+        <label class="label" for="npcs">Characters<small>people with minds of their own, 1 to 12</small></label>
+        <div class="stepper">
+          <button type="button" class="press" id="fewer" aria-label="Fewer characters">&minus;</button>
+          <input id="npcs" type="number" min="1" max="12" value="4" inputmode="numeric">
+          <button type="button" class="press" id="more" aria-label="More characters">+</button>
+        </div>
+      </div>
+      <p class="error" id="new-error" hidden></p>
+      <button class="press big" id="build">Build the world</button>
+      <p class="estimate" id="estimate"></p>
+    </form>
+    <div class="building" id="building" hidden>
+      <p class="what" id="build-what"></p>
+      <div class="track"><div class="fill" id="build-fill"></div></div>
+      <p class="now" id="build-now">Starting</p>
+      <ol class="stages" id="stages"></ol>
+      <p class="error" id="build-error" hidden></p>
+      <p class="note" id="build-time"></p>
+      <a class="press" id="build-back" href="#/new" hidden>Try again</a>
     </div>
-    <div class="pair">
-      <label class="field">Size<select id="size">
-        <option value="small" selected>Small: 10 places, about a minute and a half to build</option>
-        <option value="medium">Medium: 25 places, about two minutes</option>
-        <option value="large">Large: 50 places, about three minutes</option>
-      </select></label>
-      <label class="field">Characters<input id="npcs" type="number" min="1" max="12" value="4" inputmode="numeric"></label>
-    </div>
-    <p class="error" id="new-error" hidden></p>
-    <button class="button big" id="build">Build the world</button>
-  </form>
-  <div class="sheet building" id="building" hidden>
-    <h2 id="build-title">Building your world</h2>
-    <div class="track"><div class="fill" id="build-fill"></div></div>
-    <p class="now" id="build-now">Starting</p>
-    <ol class="stages" id="stages"></ol>
-    <p class="note" id="build-time"></p>
-    <p class="error" id="build-error" hidden></p>
-    <a class="button" id="build-back" href="#/new" hidden>Try again</a>
   </div>
 </section>
 
-<section id="settings" hidden>
-  <header class="top"><a href="#">Menu</a><h1>Settings</h1><span class="saved" id="settings-note" aria-live="polite"></span></header>
+<section id="settings" class="page" hidden>
+  <a class="back" href="#">&lt; Menu</a>
+  <header class="pagehead"><div><p class="kicker">Settings</p><h1>How the game plays</h1></div><span class="saved" id="settings-note" aria-live="polite"></span></header>
   <div class="sheet prefs" id="prefs">
     <p class="note">One setting for every game, used from your next turn.</p>
     <h2>Difficulty</h2>
@@ -429,7 +537,6 @@
     <div class="frame"><img id="shot" alt="" hidden></div>
     <div class="labels" id="labels" aria-label="Here"></div>
   </div>
-  <p class="strip" id="strip"></p>
   <div class="below">
     <main class="log">
       <div class="reading" id="reading">
@@ -451,7 +558,7 @@
       </div>
       <form class="act" id="act">
         <label for="prompt" id="ask">What do you do?</label>
-        <input id="prompt" autocomplete="off" maxlength="1000" placeholder="anything, in your own words">
+        <input id="prompt" autocomplete="off" maxlength="1000" placeholder="type anything, or click a person, a thing or a way out">
         <button class="button" id="send">Do it</button>
       </form>
     </main>
@@ -486,9 +593,9 @@ const who = person => person.known ? person.name : capital(firstClause(person.lo
 const common = name => { const words = name.trim().split(/\s+/); return words.length > 1 && words.slice(1).every(w => !/^\p{Lu}/u.test(w)); };
 const the = name => common(name) ? "the " + name.charAt(0).toLowerCase() + name.slice(1) : name;
 
-const HINT = "Type anything you want to do. Click a person, a thing or a way out to start the sentence.";
+const HINT = "type anything, or click a person, a thing or a way out";
 function hint(text) {
-  $("strip").textContent = text || HINT;
+  $("prompt").placeholder = text || HINT;
 }
 
 const SCREENS = ["home", "load", "new", "settings", "play"];
@@ -513,8 +620,7 @@ const image = (id, file) => `/api/games/${id}/images/${file}`;
 async function showHome() {
   screen("home");
   document.title = "Everything is connected";
-  if (!$("web").childElementCount) drawWeb();
-  $("web").setAttribute("preserveAspectRatio", wide.matches ? "xMidYMid slice" : "xMinYMid slice");
+  drawWebs();
   loadPrefs().then(p => $("home-difficulty").textContent = p.difficulty ? summary(p) : "Difficulty, language, pictures");
   let games;
   try { games = await api("/games"); } catch { return; }
@@ -535,7 +641,46 @@ function drawWeb() {
   const lines = [];
   points.forEach((p, i) => points.map((q, j) => [j, Math.hypot(p.x - q.x, p.y - q.y)]).filter(([j, d]) => j > i && d < 290)
     .sort((a, b) => a[1] - b[1]).slice(0, 2).forEach(([j]) => lines.push(svg("line", { x1: p.x, y1: p.y, x2: points[j].x, y2: points[j].y }))));
-  $("web").replaceChildren(svg("g", {}, ...lines, ...points.map((p, i) => svg("rect", { x: p.x - 4, y: p.y - 4, width: 8, height: 8, class: i % 7 === 3 ? "lit" : "" }))));
+  return () => svg("g", {}, ...lines, ...points.map((p, i) => svg("rect", { x: p.x - 4, y: p.y - 4, width: 8, height: 8, class: i % 7 === 3 ? "lit" : "" })));
+}
+
+let web = null;
+function drawWebs() {
+  web = web || drawWeb();
+  for (const node of document.querySelectorAll("svg.web")) {
+    if (!node.childElementCount) node.append(web());
+    node.setAttribute("preserveAspectRatio", wide.matches ? "xMidYMid slice" : "xMinYMid slice");
+  }
+}
+
+const ART = {
+  dice: ["############", "#..........#", "#.##....##.#", "#.##....##.#", "#..........#", "#....##....#", "#....##....#", "#..........#", "#.##....##.#", "#.##....##.#", "#..........#", "############"],
+  quill: ["         ###", "       ##..#", "      #...# ", "     #..#.# ", "    #..#.#  ", "   #..#.#   ", "   #.#.#    ", "  #.##      ", "  #*#       ", " #*#        ", " **         ", "*           "],
+};
+const SHADES = { "#": "var(--strip)", ".": "var(--text)", "*": "var(--accent)" };
+function pixelArt(rows) {
+  const cells = [];
+  rows.forEach((row, y) => [...row].forEach((c, x) => SHADES[c] && cells.push(svg("rect", { x, y, width: 1, height: 1, style: `fill: ${SHADES[c]}` }))));
+  return svg("svg", { viewBox: `0 0 ${rows[0].length} ${rows.length}` }, ...cells);
+}
+function townArt(count) {
+  const spots = [[10, 22], [26, 10], [40, 26], [52, 12], [24, 32], [6, 8], [56, 32], [40, 4]];
+  const used = spots.slice(0, count), parts = [];
+  used.forEach(([x, y], i) => {
+    if (!i) return;
+    const [nx, ny] = used.slice(0, i).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0];
+    parts.push(svg("line", { x1: x, y1: y, x2: nx, y2: ny, style: "stroke: var(--soft); stroke-width: 2" }));
+  });
+  used.forEach(([x, y], i) => parts.push(svg("rect", { x: x - 3, y: y - 3, width: 6, height: 6, style: `fill: ${i ? "var(--text)" : "var(--accent)"}` })));
+  return svg("svg", { viewBox: "0 0 64 40" }, ...parts);
+}
+const TOWNS = { small: 3, medium: 5, large: 8 };
+function drawArt() {
+  for (const node of document.querySelectorAll(".icon[data-art]")) {
+    if (node.childElementCount) continue;
+    const name = node.dataset.art;
+    node.append(ART[name] ? pixelArt(ART[name]) : townArt(TOWNS[name]));
+  }
 }
 
 function gamesList(games, title, named) {
@@ -612,14 +757,36 @@ const FORM = "new-world";
 function describing() { return document.querySelector('input[name="mode"]:checked').value === "describe"; }
 document.querySelectorAll('input[name="mode"]').forEach(r => r.onchange = () => { $("describe").hidden = !describing(); });
 
+const PEOPLE = { small: 4, medium: 6, large: 8 };
+const chosenSize = () => document.querySelector('input[name="size"]:checked').value;
+function roughly(seconds) {
+  return seconds < 75 ? "about a minute" : seconds < 105 ? "about a minute and a half" : `about ${Math.round(seconds / 60)} minutes`;
+}
+function setPeople(count) {
+  const n = Math.min(12, Math.max(1, Math.round(Number(count)) || PEOPLE[chosenSize()]));
+  $("npcs").value = n;
+  $("fewer").disabled = n <= 1;
+  $("more").disabled = n >= 12;
+  $("estimate").textContent = `Takes ${roughly(EXPECTED[chosenSize()] + (n - PEOPLE[chosenSize()]) * 4)} to build. You start playing as soon as it is ready.`;
+}
+$("fewer").onclick = () => setPeople(Number($("npcs").value) - 1);
+$("more").onclick = () => setPeople(Number($("npcs").value) + 1);
+$("npcs").onchange = () => setPeople($("npcs").value);
+document.querySelectorAll('input[name="size"]').forEach(r => r.onchange = () => setPeople(PEOPLE[r.value]));
+
 function showNew() {
   screen("new");
+  drawWebs();
+  drawArt();
   document.title = "New world";
+  $("new-title").textContent = "Build a world";
   $("new-form").hidden = false;
   $("building").hidden = true;
   const saved = JSON.parse(sessionStorage.getItem(FORM) || "{}");
   if (saved.mode) document.querySelector(`input[name="mode"][value="${saved.mode}"]`).checked = true;
-  for (const k of ["setting", "situation", "size", "npcs"]) if (saved[k] != null) $(k).value = saved[k];
+  if (PEOPLE[saved.size]) document.querySelector(`input[name="size"][value="${saved.size}"]`).checked = true;
+  for (const k of ["setting", "situation"]) if (saved[k] != null) $(k).value = saved[k];
+  setPeople(saved.npcs ?? PEOPLE[chosenSize()]);
   $("describe").hidden = !describing();
   $("new-error").hidden = true;
   $("build").disabled = false;
@@ -627,7 +794,7 @@ function showNew() {
 
 $("new-form").onsubmit = async event => {
   event.preventDefault();
-  const form = { mode: describing() ? "describe" : "random", setting: $("setting").value.trim(), situation: $("situation").value.trim(), size: $("size").value, npcs: Number($("npcs").value) || 4 };
+  const form = { mode: describing() ? "describe" : "random", setting: $("setting").value.trim(), situation: $("situation").value.trim(), size: chosenSize(), npcs: Number($("npcs").value) || PEOPLE[chosenSize()] };
   sessionStorage.setItem(FORM, JSON.stringify(form));
   $("build").disabled = true;
   try {
@@ -646,11 +813,14 @@ const EXPECTED = { small: 85, medium: 125, large: 165 };
 
 async function showBuild(job) {
   screen("new");
+  drawWebs();
   document.title = "Building a world";
   $("new-form").hidden = true;
   $("building").hidden = false;
   $("build-error").hidden = $("build-back").hidden = true;
-  $("build-title").textContent = "Building your world";
+  $("building").classList.remove("failed");
+  $("build-what").textContent = "";
+  $("new-title").textContent = "Building your world";
   let stage = null, since = Date.now();
   while (location.hash === "#/build/" + job) {
     let b;
@@ -668,8 +838,9 @@ async function showBuild(job) {
     $("build-now").textContent = b.game ? "Ready" : (b.stage === "Starting" ? "Starting" : b.stage) + "…";
     $("stages").replaceChildren(...names.map((n, k) => el("li", { class: k < b.done || b.game ? "done" : k === b.done ? "current" : "" }, n)));
     $("build-time").textContent = `${b.seconds} s so far. A ${b.size} world takes about ${EXPECTED[b.size]} s.`;
+    $("build-what").textContent = `A ${b.size} world with ${plural(b.npcs, "character")}${b.total > STAGES.length - 1 ? ", invented by the game" : ""}.`;
     if (b.game) {
-      $("build-title").textContent = "Your world is ready";
+      $("new-title").textContent = "Your world is ready";
       $("build-now").textContent = "Starting your game…";
       sessionStorage.removeItem(FORM);
       try { location.hash = (await api("/games", { from: b.game })).game; }
@@ -680,9 +851,11 @@ async function showBuild(job) {
   }
 
   function failed(message) {
-    $("build-title").textContent = "The world could not be built";
+    $("new-title").textContent = "The world could not be built";
+    $("building").classList.add("failed");
     $("build-error").hidden = $("build-back").hidden = false;
     $("build-error").textContent = message;
+    $("build-time").textContent = "Nothing was saved. Your choices are kept, so you can try again.";
   }
 }
 
@@ -756,7 +929,20 @@ async function catchUp() {
 }
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-function scrollDown(behavior = calm.matches ? "instant" : "smooth") { $("story").scrollTo({ top: $("story").scrollHeight, behavior }); }
+function scrollDown(behavior = calm.matches ? "instant" : "smooth") {
+  const story = $("story"), last = story.lastElementChild;
+  const top = last ? story.scrollTop + last.getBoundingClientRect().top - story.getBoundingClientRect().top : story.scrollHeight;
+  story.scrollTo({ top, behavior });
+}
+function fitSide() {
+  const side = $("here");
+  side.classList.remove("t1", "t2", "t3", "t4");
+  if (!wide.matches) return;
+  for (const step of ["t1", "t2", "t3", "t4"]) {
+    if (side.scrollHeight <= side.clientHeight) return;
+    side.classList.add(step);
+  }
+}
 const wide = matchMedia("(min-width: 761px)");
 function showInput(behavior = calm.matches ? "instant" : "smooth") {
   if (wide.matches && !$("act").hidden && $("act").getBoundingClientRect().bottom > innerHeight) $("act").scrollIntoView({ block: "end", behavior });
@@ -790,7 +976,7 @@ async function showGame(id) {
   storyLines = turns.length;
   $("story").append(...turns.map(storyNode));
   scrollDown("instant");
-  document.fonts.ready.then(() => { scrollDown("instant"); showInput("instant"); });
+  document.fonts.ready.then(() => { fitSide(); scrollDown("instant"); showInput("instant"); });
   if (turns.length) watchImage();
   await refreshHere();
   if (game === id && turns.length) await catchUp();
@@ -860,9 +1046,10 @@ async function refreshHere() {
       el("h2", {}, "Inventory", el("small", {}, carried.length ? `${carried.length} ${carried.length === 1 ? "thing" : "things"}` : "empty hands")),
       el("ul", { class: "inventory", "aria-label": "You carry" }, ...carried,
         ...Array.from({ length: blanks }, () => el("li", { class: "none", "aria-hidden": "true" })))),
-    el("section", { class: "where" }, el("h2", {}, "Here"), el("h3", {}, s.place.name), el("p", {}, s.place.description),
+    el("section", { class: "where" }, el("h2", {}, "Here"), el("h3", {}, s.place.name), el("p", { class: "about", title: s.place.description }, s.place.description),
       within ? el("p", { class: "within" }, "In " + within) : null,
       s.people.length ? null : el("p", { class: "within" }, "Nobody else is here.")));
+  fitSide();
   loadMap();
 }
 
@@ -885,60 +1072,118 @@ function depthOf(areas) {
   return id => { let d = 0; for (let at = parent.get(id); at; at = parent.get(at)) d++; return d; };
 }
 
-// Draws the places, routes and areas into an SVG whose viewBox shows `span` world units per CSS pixel at the given centre.
+const measure = (() => {
+  const ctx = document.createElement("canvas").getContext("2d");
+  return (text, px, weight = 400) => { ctx.font = `${weight} ${px}px Handjet, sans-serif`; return ctx.measureText(text).width + 0.03 * px * text.length; };
+})();
+
 function drawPlaces(root, data, k, interactive) {
   const byId = new Map(data.places.map(p => [p.id, p]));
-  const layer = svg("g");
-  if (interactive) {
-    const parent = new Map(data.areas.map(a => [a.id, a.parent]));
-    const depth = depthOf(data.areas);
-    const inside = (place, area) => { for (let at = place.parent; at; at = parent.get(at)) if (at === area) return true; return false; };
-    const below = area => Math.max(0, ...data.areas.filter(a => a.parent === area.id).map(a => 1 + below(a)));
-    [...data.areas].sort((a, b) => depth(a.id) - depth(b.id)).forEach(area => {
-      const members = data.places.filter(p => inside(p, area.id));
-      if (!members.length) return;
-      const pad = (34 + 18 * below(area)) * k;
-      const xs = members.map(p => p.x), ys = members.map(p => p.y);
-      const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad - 14 * k;
-      layer.append(svg("g", { class: "area" },
-        svg("rect", { x, y, width: Math.max(...xs) - Math.min(...xs) + 2 * pad, height: Math.max(...ys) - Math.min(...ys) + 2 * pad + 14 * k, rx: 6 * k }),
-        svg("text", { x: x + 8 * k, y: y + 16 * k, "font-size": 12 * k }, area.name)));
-    });
-  }
+  const here = data.here;
+  const taken = [];
+  const box = (x, y, w, h) => ({ x1: x, y1: y, x2: x + w, y2: y + h, w, h });
+  const free = b => taken.every(t => b.x2 <= t.x1 || b.x1 >= t.x2 || b.y2 <= t.y1 || b.y1 >= t.y2);
+  const take = b => { taken.push(b); return b; };
+  const tile = p => (p.id === here ? 24 : 18) * k;
+  data.places.forEach(p => take(box(p.x - tile(p) / 2 - 3 * k, p.y - tile(p) / 2 - 3 * k, tile(p) + 6 * k, tile(p) + 6 * k)));
+
+  const areaLayer = svg("g"), routeLayer = svg("g"), markLayer = svg("g"), chipLayer = svg("g"), placeLayer = svg("g");
+  const parent = new Map(data.areas.map(a => [a.id, a.parent]));
+  const depth = depthOf(data.areas);
+  const inside = (place, area) => { for (let at = place.parent; at; at = parent.get(at)) if (at === area) return true; return false; };
+  const below = area => Math.max(0, ...data.areas.filter(a => a.parent === area.id).map(a => 1 + below(a)));
+  const tabs = [];
+  if (interactive) [...data.areas].sort((a, b) => depth(a.id) - depth(b.id)).forEach(area => {
+    const members = data.places.filter(p => inside(p, area.id));
+    if (!members.length) return;
+    const pad = (42 + 24 * below(area)) * k;
+    const xs = members.map(p => p.x), ys = members.map(p => p.y);
+    const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad;
+    areaLayer.append(svg("g", { class: "area" }, svg("rect", { x, y, width: Math.max(...xs) - Math.min(...xs) + 2 * pad, height: Math.max(...ys) - Math.min(...ys) + 2 * pad }), svg("title", {}, area.name)));
+    tabs.push({ area, x, y });
+  });
+
   data.routes.forEach(r => {
     const a = byId.get(r.source), b = byId.get(r.target);
     if (!a || !b) return;
-    const seen = !(a.visited && b.visited);
-    layer.append(svg("line", { class: `route${seen ? " seen" : ""}${r.locked ? " locked" : ""}`, x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
-    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
-    if (r.door || r.locked) layer.append(svg("line", { class: `door${r.locked ? " locked" : ""}`, x1: mx - nx * 7 * k, y1: my - ny * 7 * k, x2: mx + nx * 7 * k, y2: my + ny * 7 * k },
-      svg("title", {}, `${r.door || "door"}${r.locked ? ", locked" : ""}`)));
-    if (interactive && r.minutes != null) layer.append(svg("text", { class: "minutes", x: mx + nx * 14 * k, y: my + ny * 14 * k + 4 * k, "font-size": 11 * k, "text-anchor": "middle" }, `${r.minutes} min`));
+    const entered = a.visited && b.visited;
+    routeLayer.append(svg("line", { class: `route${entered ? " entered" : ""}${r.locked ? " locked" : ""}`, x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+    if (!r.door && !r.locked) return;
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, u = n => n * k;
+    const what = `${capital(r.door || "door")}${r.locked ? ", locked" : ""}`;
+    markLayer.append(r.locked
+      ? svg("g", { class: "lock" }, svg("path", { d: `M ${mx - u(3)} ${my - u(1)} v ${-u(3)} a ${u(3)} ${u(3)} 0 0 1 ${u(6)} 0 v ${u(3)}` }),
+          svg("rect", { x: mx - u(5), y: my - u(1), width: u(10), height: u(8) }), svg("rect", { class: "keyhole", x: mx - u(1), y: my + u(1.5), width: u(2), height: u(3) }), svg("title", {}, what))
+      : svg("g", { class: "door" }, svg("rect", { x: mx - u(4.5), y: my - u(7), width: u(9), height: u(14) }), svg("rect", { class: "knob", x: mx + u(1.2), y: my - u(0.5), width: u(2), height: u(2) }), svg("title", {}, what)));
+    take(box(mx - u(7), my - u(9), u(14), u(18)));
   });
-  [...data.places].sort((a, b) => (a.id === data.here) - (b.id === data.here)).forEach(p => {
-    const here = p.id === data.here, size = (here ? 24 : 18) * k;
-    const g = svg("g", { class: `place${p.visited ? "" : " unseen"}${here ? " here" : ""}` },
-      interactive ? svg("rect", { class: "hit", x: p.x - 64 * k, y: p.y - size / 2 - 8 * k, width: 128 * k, height: size + 34 * k }) : "",
-      here ? svg("rect", { class: "ring", x: p.x - size / 2, y: p.y - size / 2, width: size, height: size }) : "",
-      svg("rect", { x: p.x - size / 2, y: p.y - size / 2, width: size, height: size }),
-      interactive || here ? svg("text", { x: p.x, y: p.y + size / 2 + 15 * k, "font-size": (here ? 14 : 13) * k, "text-anchor": "middle" }, p.visited ? p.name : `${p.name}?`) : "",
-      svg("title", {}, here ? `${p.name}: you are here` : p.visited ? p.name : `${p.name}, seen from a place you have been, not yet entered`));
+
+  tabs.forEach(({ area, x, y }) => {
+    const h = 17 * k, w = measure(area.name, 12, 600) * k + 12 * k, b = box(x, y - h, w, h);
+    if (!free(b)) return;
+    take(b);
+    areaLayer.append(svg("g", { class: "tab" }, svg("rect", { x, y: y - h, width: w, height: h }),
+      svg("text", { x: x + 6 * k, y: y - h / 2, "font-size": 12 * k, "dominant-baseline": "central" }, area.name)));
+  });
+
+  const rank = p => p.id === here ? 0 : p.visited ? 1 : 2;
+  const spots = new Map();
+  [...data.places].sort((a, b) => rank(a) - rank(b)).forEach(p => {
+    if (!interactive) return;
+    const px = p.id === here ? 15 : 13, weight = p.id === here ? 600 : 400;
+    const w = measure(p.name, px, weight) * k + 10 * k, h = (px + 8) * k, t = tile(p) / 2, gap = 4 * k;
+    const tries = [[p.x - w / 2, p.y + t + gap], [p.x - w / 2, p.y - t - gap - h], [p.x + t + gap, p.y - h / 2], [p.x - t - gap - w, p.y - h / 2],
+      [p.x + t, p.y + t + gap], [p.x - t - w, p.y + t + gap], [p.x + t, p.y - t - gap - h], [p.x - t - w, p.y - t - gap - h]].map(([x, y]) => box(x, y, w, h));
+    const spot = tries.find(free) || (rank(p) < 2 ? tries[0] : null);
+    if (spot) spots.set(p.id, { ...take(spot), px });
+  });
+
+  if (interactive) data.routes.forEach(r => {
+    const a = byId.get(r.source), b = byId.get(r.target);
+    if (!a || !b || r.minutes == null) return;
+    const text = `${r.minutes} min`, w = measure(text, 12) * k + 8 * k, h = 16 * k;
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / len, uy = (b.y - a.y) / len, nx = -uy, ny = ux;
+    const at = (t, off) => [a.x + (b.x - a.x) * t + nx * off, a.y + (b.y - a.y) * t + ny * off];
+    const side = (r.door || r.locked ? 9 * k : 0) + Math.abs(nx) * w / 2 + Math.abs(ny) * h / 2 + 3 * k;
+    const centres = r.door || r.locked ? [at(0.5, side), at(0.5, -side), at(0.3, 0), at(0.7, 0)] : [at(0.5, 0), at(0.35, 0), at(0.65, 0), at(0.5, side), at(0.5, -side)];
+    const spot = centres.map(([cx, cy]) => box(cx - w / 2, cy - h / 2, w, h)).find(free);
+    if (!spot) return;
+    take(spot);
+    chipLayer.append(svg("g", { class: "minutes" }, svg("rect", { x: spot.x1, y: spot.y1, width: w, height: h }),
+      svg("text", { x: spot.x1 + w / 2, y: spot.y1 + h / 2, "font-size": 12 * k, "text-anchor": "middle", "dominant-baseline": "central" }, text)));
+  });
+
+  [...data.places].sort((a, b) => rank(b) - rank(a)).forEach(p => {
+    const isHere = p.id === here, s = tile(p), spot = spots.get(p.id);
+    const x = p.x - s / 2, y = p.y - s / 2;
+    const hit = spot ? box(Math.min(x, spot.x1) - 4 * k, Math.min(y, spot.y1) - 4 * k, 0, 0) : box(x - 6 * k, y - 6 * k, 0, 0);
+    const right = Math.max(x + s, spot ? spot.x2 : 0) + 4 * k, bottom = Math.max(y + s, spot ? spot.y2 : 0) + 4 * k;
+    const title = isHere ? `${p.name}: you are here` : p.visited ? p.name : `${p.name}: seen from a place you have been, not yet entered`;
+    const g = svg("g", { class: `place ${isHere ? "here" : p.visited ? "visited" : "unseen"}` },
+      interactive ? svg("rect", { class: "hit", x: hit.x1, y: hit.y1, width: (spot ? right : x + s + 6 * k) - hit.x1, height: (spot ? bottom : y + s + 6 * k) - hit.y1 }) : "",
+      isHere ? svg("rect", { class: "glow", x: x - 6 * k, y: y - 6 * k, width: s + 12 * k, height: s + 12 * k }) : "",
+      isHere ? svg("rect", { class: "ring", x, y, width: s, height: s }) : "",
+      svg("rect", { class: "tile", x, y, width: s, height: s }),
+      p.visited || isHere ? svg("rect", { class: "shine", x: x + 3 * k, y: y + 3 * k, width: s - 6 * k, height: 3 * k }) : "",
+      p.visited || isHere ? svg("rect", { class: "shade", x: x + 3 * k, y: y + s - 6 * k, width: s - 6 * k, height: 3 * k }) : "",
+      spot ? svg("g", { class: "label" }, svg("rect", { x: spot.x1, y: spot.y1, width: spot.w, height: spot.h }),
+        svg("text", { x: spot.x1 + spot.w / 2, y: spot.y1 + spot.h / 2, "font-size": spot.px * k, "text-anchor": "middle", "dominant-baseline": "central" }, p.name)) : "",
+      svg("title", {}, title));
     if (interactive) {
       Object.assign(g.dataset, { id: p.id });
       g.setAttribute("tabindex", "0");
       g.setAttribute("role", "button");
-      g.setAttribute("aria-label", here ? `${p.name}, you are here` : `Go to ${p.name}`);
-      const phrase = here ? "look around" : `go to ${the(p.name)}`;
+      g.setAttribute("aria-label", isHere ? `${p.name}, you are here` : `Go to ${p.name}`);
+      const phrase = isHere ? "look around" : `go to ${the(p.name)}`;
       const pick = () => { $("prompt").value = phrase + " "; setView("story"); $("prompt").focus(); };
       g.onclick = pick;
       g.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(); } };
       g.onmouseenter = g.onfocus = () => hint(capital(phrase));
       g.onmouseleave = g.onblur = () => hint();
     }
-    layer.append(g);
+    placeLayer.append(g);
   });
-  root.replaceChildren(layer);
+  root.replaceChildren(areaLayer, routeLayer, markLayer, chipLayer, placeLayer);
 }
 
 function drawMini() {
@@ -955,7 +1200,11 @@ function drawMini() {
 function fitAtlas(width, height) {
   const xs = mapData.places.map(p => p.x), ys = mapData.places.map(p => p.y);
   const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
-  return { cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2, k: Math.max(w / Math.max(width - 260, 100), h / Math.max(height - 180, 100), 0.35) };
+  const fit = Math.max(w / Math.max(width - 170, 80), h / Math.max(height - 130, 80));
+  const k = Math.min(Math.max(fit, 0.8), width < 520 ? 1.7 : 1.2);
+  const here = mapData.places.find(p => p.id === mapData.here);
+  if (fit > k && here) return { cx: here.x, cy: here.y, k };
+  return { cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2, k };
 }
 
 function drawAtlas(refit) {
@@ -967,10 +1216,11 @@ function drawAtlas(refit) {
   drawPlaces(root, mapData, k, true);
   const seen = mapData.places.filter(p => !p.visited).length;
   $("map-legend").replaceChildren(
-    el("span", {}, el("i", { style: "background: var(--accent)" }), "you are here"),
-    el("span", {}, el("i", { style: "background: var(--panel); outline: 2px solid var(--soft)" }), plural(mapData.places.length - seen, "place") + " visited"),
-    seen ? el("span", {}, el("i", { style: "outline: 2px dashed var(--soft)" }), `${seen} seen, not entered`) : "",
-    mapData.routes.some(r => r.locked) ? el("span", {}, el("i", { style: "background: var(--alarm)" }), "locked door") : "",
+    el("span", {}, el("i", { class: "key here" }), "you are here"),
+    el("span", {}, el("i", { class: "key visited" }), plural(mapData.places.length - seen, "place") + " visited"),
+    seen ? el("span", {}, el("i", { class: "key unseen" }), `${seen} seen, not entered`) : "",
+    mapData.routes.some(r => r.door && !r.locked) ? el("span", {}, el("i", { class: "key door" }), "door") : "",
+    mapData.routes.some(r => r.locked) ? el("span", {}, el("i", { class: "key lock" }), "locked") : "",
     el("span", {}, "Click a place to go there. Drag to move, wheel to zoom, double click to fit."));
 }
 
@@ -1005,6 +1255,7 @@ function drawAtlas(refit) {
   }, { passive: false });
   root.addEventListener("dblclick", event => { if (!event.target.closest(".place")) drawAtlas(true); });
   new ResizeObserver(() => { if (!$("minimap").hidden) drawMini(); if (view === "map") drawAtlas(false); }).observe($("play"));
+  new ResizeObserver(fitSide).observe($("here"));
 })();
 
 function face(name, portrait) {

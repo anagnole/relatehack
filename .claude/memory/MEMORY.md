@@ -13,3 +13,4 @@
 - [No blockquote drafts](feedback_no_blockquote_drafts.md): drafts as plain text, no `>` markers
 - [No em dash](feedback_no_em_dash.md): never use the em dash character
 - [Christos uses Haiku](feedback_christos_haiku.md): on Christos's machine the wrapper runs claude-haiku-5-5 to limit usage
+- [Test on copies](feedback_test_on_copies.md): never open a save someone may be playing on another server; test only on copies
