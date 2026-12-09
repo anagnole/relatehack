@@ -3,7 +3,7 @@ import math
 import tempfile
 from pathlib import Path
 
-from engine import embed, generate, npcs, sample, store
+from engine import embed, generate, npcs, sample, store, trace
 
 WHERE_IS_PLAYER = "MATCH (:Player)-[:AT]->(p:Place) RETURN p.id AS at"
 
@@ -231,6 +231,51 @@ def embed_checks(game):
         os.environ["EMBED_MODEL"] = keep or ""
 
 
+def trace_checks(game):
+    """The rumour trace follows TOLD_BY through the minds to where it began: Tomas saw it, told Brenna, who told Oswin,
+    with Brenna's older, weaker memory about Pip passed over for the one that says the same thing; a teller with nothing
+    on it ends the chain honestly; nothing is written."""
+    base = store.store(game).execute("MATCH (w:World) RETURN w.minute AS m").data()[0]["m"] + 9000
+
+    def remember(npc, mid, text, at, source, confidence, told_by=None, about=("pip",)):
+        db = npcs.mind_of(game, npc)
+        db.execute("CREATE (:Memory {id: $id, text: $text, at: $at, importance: 6, source: $source, confidence: $c})",
+                   {"id": mid, "text": text, "at": at, "source": source, "c": confidence})
+        for x in about:
+            db.execute("MATCH (m:Memory {id: $m}), (x {id: $x}) CREATE (m)-[:ABOUT]->(x)", {"m": mid, "x": x})
+        if told_by:
+            db.execute("MATCH (m:Memory {id: $m}), (t {id: $t}) CREATE (m)-[:TOLD_BY]->(t)", {"m": mid, "t": told_by})
+
+    key = npcs.mind_of(game, "oswin").execute("MATCH (m:Memory) WHERE m.text STARTS WITH 'Brenna says Pip stole' RETURN elementId(m) AS k").data()[0]["k"]
+    built_in = trace.trace(game, "oswin", key)
+    show("the sample's own rumour: Oswin's memory that Brenna told him", [(h["npc"], h["source"], h["confidence"], h["match"]) for h in built_in])
+    assert [h["npc"] for h in built_in] == ["tomas", "brenna", "oswin"] and [h["confidence"] for h in built_in] == [1.0, 0.71, 0.64]
+    remember("tomas", "tr_saw", "Pip carried two ale casks out through the back lane.", base, "saw", 1.0)
+    remember("brenna", "tr_told", "Tomas told me Pip carried two ale casks out through the back lane.", base + 30, "told", 0.78, "tomas")
+    remember("oswin", "tr_heard", "Brenna says Pip carried the ale casks out the back way.", base + 60, "told", 0.64, "brenna")
+    remember("oswin", "tr_alone", "Pip told me the flood took my rowboat.", base + 70, "told", 0.5, "pip", about=("pip", "rowboat"))
+    chain = trace.trace(game, "oswin", "tr_heard")
+    show("the rumour trace for Oswin's memory, Tomas to Oswin", [(h["npc"], h["source"], h["confidence"], h["match"]) for h in chain])
+    assert [h["npc"] for h in chain] == ["tomas", "brenna", "oswin"]
+    assert [h["source"] for h in chain] == ["saw", "told", "told"] and [h["confidence"] for h in chain] == [1.0, 0.78, 0.64]
+    assert [h["memory"] for h in chain] == ["tr_saw", "tr_told", "tr_heard"], "the older, weaker memory about Pip is passed over"
+    assert [h["match"] for h in chain] == ["words", "words", None] and chain[0]["name"] == "Tomas"
+    assert [h["npc"] for h in trace.trace(game, "brenna", "tr_told")] == ["tomas", "brenna"]
+    assert len(trace.trace(game, "tomas", "tr_saw")) == 1, "a first-hand memory is its own chain"
+    ended = trace.trace(game, "oswin", "tr_alone")
+    show("a teller with nothing on it ends the chain", [(h["npc"], h["text"], h["match"]) for h in ended])
+    assert [h["npc"] for h in ended] == ["pip", "oswin"] and ended[0]["text"] is None and ended[0]["match"] == "none"
+    remember("tomas", "tr_loop", "Oswin says Pip carried the ale casks out the back way.", base + 90, "told", 0.5, "oswin")
+    around = trace.trace(game, "tomas", "tr_loop")
+    show("a rumour that comes back round to its first teller", [(h["npc"], h["match"]) for h in around])
+    assert [h["npc"] for h in around] == ["tomas", "brenna", "oswin", "tomas"] and around[0]["match"] == "loop" and around[0]["text"] is None
+    try:
+        trace.trace(game, "oswin", "no_such_memory")
+        raise AssertionError("an unknown memory is refused")
+    except LookupError:
+        pass
+
+
 def main():
     generator_checks()
     store.SAVES = Path(tempfile.mkdtemp())
@@ -357,6 +402,7 @@ def main():
     time_checks(game)
     provenance_checks(game)
     embed_checks(game)
+    trace_checks(game)
     store.close_game(game)
     print("\nall checks passed")
 

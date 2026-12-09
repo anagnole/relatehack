@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from app import image, settings
-from engine import generate, narrator, store
+from engine import generate, narrator, store, trace
 
 WEB = Path(__file__).resolve().parent / "web"
 BUNDLED = Path(__file__).resolve().parent.parent / "saves"
@@ -164,6 +164,15 @@ def graph(game_id, target):
         raise FileNotFoundError(f"no {target!r} in game {game_id!r}") from None
 
 
+def trace_of(game_id, npc, memory):
+    """How an NPC came to know something: the chain of tellers behind one of its memories (engine/trace.py)."""
+    if not settings.load(settings.owner(game_id))["minds"]:
+        raise LookupError("characters' minds are hidden in Settings")
+    if not npc or not memory:
+        raise ValueError("trace needs npc and memory")
+    return reading(game_id, lambda npcs: trace.trace(game_id, npc, memory))
+
+
 def story(game_id):
     path = narrator.turns_file(game_id)
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
@@ -275,6 +284,8 @@ def route(method, parts, query, body, player=""):
             return game_id, state, (game_id,)
         if method == "GET" and what == "graph":
             return game_id, graph, (game_id, query.get("target", ["world"])[0])
+        if method == "GET" and what == "trace":
+            return game_id, trace_of, (game_id, query.get("npc", [""])[0], query.get("memory", [""])[0])
         if method == "GET" and what == "story":
             return game_id, story, (game_id,)
         if method == "POST" and what == "turn":

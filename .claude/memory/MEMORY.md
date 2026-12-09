@@ -14,3 +14,4 @@
 - [No em dash](feedback_no_em_dash.md): never use the em dash character
 - [Christos uses Haiku](feedback_christos_haiku.md): on Christos's machine the wrapper runs claude-haiku-5-5 to limit usage
 - [Test on copies](feedback_test_on_copies.md): never open a save someone may be playing on another server; test only on copies
+- [Rumour trace](project_rumour_trace_plan.md): Part A built 9 Dec (trace.py, route, graph-view button, sample chain), uncommitted; Part B belief-vs-truth not built
