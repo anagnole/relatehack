@@ -23,6 +23,7 @@ MEMORIES = 6
 MIND_LABELS = {"Memory", "Goal", "Routine", "Character", "Place", "Item", "Group", "Event"}
 BELIEFS = ("Character", "Place", "Item", "Group", "Event")
 SELF_IDS = {"self", "me"}
+BY = {"call": "on the phone", "message": "by message", "letter": "by letter", "radio": "on the radio", "other": "from afar"}
 PENDING = ("approaches", "reflect")
 TITLES = {"Father", "Mother", "Brother", "Sister", "Captain", "Master", "Mistress", "Doctor", "Sir", "Lady", "Lord", "Old", "Young", "Madam", "Dame", "Saint", "Mrs", "Miss", "The"}
 
@@ -624,6 +625,11 @@ def perceive(game_id, npc, senses, event, role, minute):
     see(game_id, npc, senses["place"]["id"], senses["people"], minute)
     if not event:
         return []
+    if role == "contacted":
+        contact = event.get("contact") or {}
+        text = f"{contact.get('from')} reached me {BY.get(contact.get('by'), BY['other'])}: \"{contact.get('says') or ''}\""
+        hear(game_id, npc, "player", text, [event["id"], "player"], minute, 5)
+        return [event["id"], "player"]
     ties = rows(store.store(game_id), EVENT_TIES, id=event["id"])
     tie = ties[0] if ties else {"place": event["place"], "did": [], "about": []}
     about = list(dict.fromkeys([event["id"], *tie["did"], *tie["about"]]))
@@ -861,12 +867,16 @@ def prepare(game_id, npc, role, event, minute):
     player = player_of(world)
     if event and role in ("did", "saw") and says_name(f"{event['name']} {event['description']}", player["name"]):
         learn_name(game_id, npc)
+    if event and role == "contacted" and says_name((event.get("contact") or {}).get("says") or "", player["name"]):
+        learn_name(game_id, npc)
     known_name = knows_name(game_id, npc)
     event = claim_for(event, npc, role)
     if event and not known_name:
         event = {**event, "name": mask(event["name"], player["name"]), "description": mask(event["description"], player["name"])}
         if event.get("claim"):
             event["claim"] = mask(event["claim"], player["name"])
+    if event and role == "contacted":
+        event = {**event, "contact": {**(event.get("contact") or {}), "from": player["name"] if known_name else stranger(player)}}
     known = {r["id"] for r in rows(world, PLAYER_KNOWS)}
     senses = rows(world, SENSES, id=npc)[0]
     for p in senses["people"]:
@@ -936,6 +946,20 @@ def event_line(event, role):
     return f"You took part in this, just now: {told}" if role == "did" else f"You saw this happen here, just now: {told}"
 
 
+def reached_line(contact):
+    by = contact.get("by")
+    told = f"{contact.get('from')} reaches you {BY.get(by, BY['other'])}: \"{contact.get('says') or ''}\""
+    reply = (
+        "If you answer, your answer goes back by letter: write it as says, to: \"player\"."
+        if by == "letter"
+        else "If you answer, your words reach them the same way: say them to them (to: \"player\")."
+    )
+    return (
+        f"{told}\nThey are not here with you; you cannot see them or where they are. {reply} "
+        "You cannot hand them anything or touch anything where they are: whatever you do happens where you are."
+    )
+
+
 def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=None, difficulty="normal", language="English", length="normal"):
     try:
         senses, c, event = owner.call(prepare, game_id, npc, role, event, minute)
@@ -948,7 +972,10 @@ def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=
         )
         player = next((p["name"] for p in senses["people"] if p["id"] == "player"), "the player")
         sought = f"You came here to find {player} (id player), who is here now. Why: {purpose}"
-        happening = sought if role == "approach" else event_line(event, role) + (f"\n{sought}" if purpose else "")
+        if role == "contacted":
+            happening = reached_line(event.get("contact") or {})
+        else:
+            happening = sought if role == "approach" else event_line(event, role) + (f"\n{sought}" if purpose else "")
         system = fill(
             REACT_SYSTEM, name=me["name"], id=npc, setting=c["setting"], personality=me.get("personality") or "",
             voice=me.get("voice") or "", schema=store.MIND_SCHEMA,
