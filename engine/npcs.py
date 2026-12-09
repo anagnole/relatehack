@@ -64,22 +64,18 @@ STRONGEST = (
     "MATCH (:Self)-[f:FEELS]->(c:Character) RETURN c.id AS id, f.trust AS trust, f.liking AS liking "
     "ORDER BY abs(coalesce(f.trust, 0)) + abs(coalesce(f.liking, 0)) DESC LIMIT 3"
 )
-ABOUT = """
-MATCH (m:Memory)-[:ABOUT]->(x) WHERE x.id IN $ids
-WITH DISTINCT m OPTIONAL MATCH (m)-[:TOLD_BY]->(t)
-RETURN m.text AS text, m.at AS at, t.id AS told_by
-ORDER BY coalesce(m.importance, 5) + m.at / 1440.0 DESC LIMIT $n
-"""
-RECENT = """
+MEMORIES_ALL = """
 MATCH (m:Memory) OPTIONAL MATCH (m)-[:TOLD_BY]->(t)
-RETURN m.text AS text, m.at AS at, t.id AS told_by
-ORDER BY coalesce(m.importance, 5) + m.at / 1440.0 DESC LIMIT $n
+RETURN m.text AS text, m.at AS at, m.importance AS importance, m.confidence AS confidence, m.source AS source,
+       t.id AS told_by, [(m)-[:ABOUT]->(x) | x.id] AS about
+ORDER BY m.at DESC LIMIT 400
 """
 KNOWN = "MATCH (n) WHERE n:Character OR n:Place OR n:Item OR n:Group RETURN n.id AS id, n.name AS name ORDER BY id"
 UNNAMED_TASKS = "MATCH (g:Goal) WHERE g.id IS NULL RETURN elementId(g) AS e"
 NAME_TASK = "MATCH (g:Goal) WHERE elementId(g) = $e SET g.id = $id"
 
-MIND_EDITS_HELP = """  {"create": {"label": "Memory", "text": "your own read of it, first person", "importance": 6, "about": ["ids"]}}
+MIND_EDITS_HELP = """  {"create": {"label": "Memory", "text": "your own read of it, first person", "importance": 6, "confidence": 0.9, "about": ["ids"]}}: confidence 0 to 1 is how sure you are of it (0.9 for what you saw or did yourself, lower for a guess or a suspicion)
+  {"create": {"label": "Memory", "text": "Brenna says Pip took the casks", "importance": 6, "told_by": "brenna", "about": ["pip"]}}: use this form, with the speaker's id and no confidence, for every memory of something someone else TOLD you or claimed (including what you were accused of, warned about or asked); you did not see it, so how far you believe it follows from how much you trust them. Your own acts and what you saw yourself go in the first form
   {"link": {"from": "$id", "type": "FEELS", "to": "character id", "set": {"trust": 0.2, "liking": -0.4}}}: how you feel about them now, each -1 to 1
   {"create": {"label": "Goal", "text": "a new task", "when": "tonight"}} (when is plain words as of now; each task shows when it was set, so a task set yesterday "for tomorrow" is due today); {"update": {"id": "task id", "set": {"done": true}}} once a task is done; {"update": {"id": "task id", "set": {"text": "...", "when": "..."}}}; {"delete": "task id"} to drop it; keep five open tasks at most, so before adding one, finish, merge or drop an old one
   {"update": {"id": "any id", "set": {"description": "what you now believe about it"}}}"""
@@ -89,7 +85,7 @@ REACT_SYSTEM = """You are $name, a person in a narrative game world, never a nar
 Who you are: $personality
 How you talk: $voice
 
-You know only what you see now, what you remember and what you were told. Whether you speak up, gossip, lie, threaten, help, leave or keep quiet comes only from who you are. Saying and doing nothing is fine.
+You know only what you see now, what you remember and what you were told. Each memory says how you came by it and how sure you are: what you saw yourself you can state as fact; what you were only told is no more certain than the teller, so you may doubt it, check it, or pass it on as a rumour ("they say...") rather than as fact; and when two memories disagree, trust the surer one. Whether you speak up, gossip, lie, threaten, help, leave or keep quiet comes only from who you are. Saying and doing nothing is fine.
 
 Your memory is a graph. To search it, reply with only {"recall": "one read-only Cypher statement"} and the next message gives you the rows. It reaches your own mind and nothing else. Recall only when you need to, one query per reply:
 $schema
@@ -99,6 +95,7 @@ When you have decided, reply with one JSON object only:
 says: only the words you say aloud right now, as you would really talk in the moment; most of the time one to three sentences. No *actions*, (directions), sounds or pauses written out in says; those go in does. Call people only by the names you know them by.
 label: as the message below says.
 does: what you visibly do now, written the way the story tells it: one short sentence, present tense, third person, starting with your label (then he, she or they), the player is "you". People with known_to_player false are described by their looks, never named. Something new, not a gesture you already made lately.
+Do not repeat yourself: not a phrase, a saying, a joke or a point from what you said lately. If you are asked again about something you already answered, say so in a few words or add something new.
 
 world: edits for what your own body does right now, applied in order; the engine refuses what breaks its rules:
   {"link": {"from": "$id", "type": "AT", "to": "place id"}}: walk away, only along the exits; a locked exit only if you hold its key, or open it first: {"link": {"from": "place id", "type": "LEADS_TO", "to": "place id", "set": {"locked": false}}} (you unlock it or break it), and set locked true to lock it behind you
@@ -117,7 +114,7 @@ REFLECT_SYSTEM = """You are $name, a person in a narrative game world. Setting: 
 Who you are: $personality
 How you talk: $voice
 
-Something just happened and you have already answered it. Now take it in: what you will remember of it, in your own words and from your own side, whether it changes how you feel about anyone, and whether it changes your tasks. You know only what you saw, heard and remember; what others said in front of you is among your memories.
+Something just happened and you have already answered it. Now take it in: what you will remember of it, in your own words and from your own side, whether it changes how you feel about anyone, and whether it changes your tasks. You know only what you saw, heard and remember; what others said in front of you is among your memories, and what you were only told is no surer than the teller: write it as what you were told, with a lower confidence, unless you saw it yourself.
 
 Reply with one JSON object only: {"mind": []}
 mind: edits on your own mind, applied in order; your own id there is $id:
@@ -153,6 +150,8 @@ Also on your mind:
 $recent
 Ids you know: $known
 What you did lately: $lately
+What you said lately (do not repeat it):
+$said
 $label_rule
 
 What do you do?"""
@@ -194,7 +193,7 @@ $people"""
 
 SOLO_SYSTEM = """You are $name, a person in a narrative game world, never a narrator or an assistant. Setting: $setting
 
-Time passes while the player is elsewhere. Decide what you do in that time, from your own routine, tasks, feelings and memories only. You know only what your memories say; you do not know where anyone is unless you saw them there or it is their routine.
+Time passes while the player is elsewhere. Decide what you do in that time, from your own routine, tasks, feelings and memories only. You know only what your memories say (each shows how sure you are; what you were told is no surer than the teller); you do not know where anyone is unless you saw them there or it is their routine.
 
 The time is split into steps, each ending at a checkpoint given below. Give one step per checkpoint, in order: what you did by that time. Going out and coming back within one step needs no edit.
 
@@ -427,9 +426,23 @@ def mind_node(mind, world, node_id):
     return mind.execute(store.NODE, {"id": node_id}).data()[0]
 
 
+SOURCES = ("saw", "heard", "told", "overheard", "own")
+
+
+def how_sure(mind, npc, body):
+    """A new memory's source and confidence. Something told is weighed by trust in the teller, which the engine
+    reads from FEELS (the NPC's own number is ignored there); the rest keep the NPC's own confidence, or a default."""
+    told_by = body.get("told_by")
+    if told_by and told_by != npc:
+        trust = next((r["t"] for r in mind.execute("MATCH (:Self)-[f:FEELS]->(c {id: $id}) RETURN f.trust AS t", {"id": told_by}).data()), None)
+        return store.rate(told_by, trust, overheard=body.get("source") == "overheard")
+    source = body.get("source") if body.get("source") in SOURCES else body.get("role") if body.get("role") in ("saw", "heard") else "own"
+    return {"source": source, "confidence": round(scale(body.get("confidence"), 0, 1, {"saw": 1.0, "heard": 0.8}.get(source, 0.9)), 2)}
+
+
 def _create(mind, world, npc, body, minute):
     label = body.get("label")
-    props = {k: v for k, v in body.items() if k not in ("label", "about", "told_by") and v is not None}
+    props = {k: v for k, v in body.items() if k not in ("label", "about", "told_by", "source", "confidence") and v is not None}
     if label not in MIND_LABELS:
         raise store.Refused(f"label must be one of {', '.join(sorted(MIND_LABELS))}")
     needs = {"Memory": "text", "Goal": "text", "Routine": "what"}.get(label, "name")
@@ -437,6 +450,7 @@ def _create(mind, world, npc, body, minute):
         raise store.Refused(f"a new {label} needs {needs}")
     if label == "Memory":
         props.update(id=numbered(mind, f"memory_{minute}"), at=minute, importance=round(scale(props.get("importance"), 1, 10, 5)))
+        props.update(how_sure(mind, npc, body))
     elif label == "Goal":
         props.update(id=numbered(mind, "task"), done=props.get("done") is True, at=minute)
     elif label == "Routine":
@@ -584,6 +598,12 @@ def perceive(game_id, npc, senses, event, role, minute):
     text = f"I heard it from {tie['place']}: {event['description']}" if heard else event["description"]
     memory = {"label": "Memory", "text": text, "importance": 3 if heard else 5, "role": role, "about": about}
     apply_mind(game_id, npc, [{"create": memory}], minute)
+    if event.get("claim"):
+        called = player_called(game_id, npc)
+        said = f"{called} told {'me' if event.get('addressed') else 'someone near me'}: {event['claim']}"
+        if not event.get("addressed"):
+            said = f"I overheard {called} say: {event['claim']}"
+        hear(game_id, npc, "player", said, about, minute, 5 if event.get("addressed") else 3, overheard=not event.get("addressed"))
     return about
 
 
@@ -651,8 +671,8 @@ def labels(game_id, people):
     }
 
 
-def hear(game_id, hearer, speaker, text, about, minute, importance=5):
-    memory = {"label": "Memory", "text": text, "importance": importance, "about": about, "told_by": speaker}
+def hear(game_id, hearer, speaker, text, about, minute, importance=5, overheard=False):
+    memory = {"label": "Memory", "text": text, "importance": importance, "about": about, "told_by": speaker, "source": "overheard" if overheard else "told"}
     return apply_mind(game_id, hearer, [{"create": memory}], minute)
 
 
@@ -669,8 +689,18 @@ def spoken(text):
     return words if re.search(r"\w", words) else ""
 
 
+def sure(m):
+    """How an NPC reads where a memory came from and how far it trusts it."""
+    c, how = m.get("confidence"), {"saw": "saw it myself", "heard": "heard it from afar", "overheard": "overheard", "own": "my own conclusion"}.get(m.get("source"))
+    if m.get("told_by"):
+        how = f"told by {m['told_by']}"
+    if c is None:
+        return f" ({how})" if how else ""
+    return f" ({how + ', ' if how else ''}{round(c * 100)}% sure)"
+
+
 def memory_lines(memories):
-    lines = [f"- {clock(m['at'])}: {m['text']}" + (f" (told by {m['told_by']})" if m.get("told_by") else "") for m in memories]
+    lines = [f"- {clock(m['at'])}: {m['text']}" + sure(m) for m in memories]
     return "\n".join(lines) or "nothing"
 
 
@@ -682,21 +712,86 @@ def task_line(task):
     return task
 
 
+def words_of(text):
+    return set(re.findall(r"\w+", str(text).lower()))
+
+
+def repeats(m, chosen):
+    """A memory that says nearly what a chosen one says (same things, more than half the same words), or a third from one
+    teller on one day: overheard chatter and the talk recorded twice must not fill every slot."""
+    mine, day = words_of(m["text"]), (m["told_by"], m["at"] // 1440)
+    same_teller = 0
+    for c in chosen:
+        if m["told_by"] and (c["told_by"], c["at"] // 1440) == day:
+            same_teller += 1
+        theirs = words_of(c["text"])
+        if set(m["about"]) == set(c["about"]) and mine and theirs and len(mine & theirs) / len(mine | theirs) > 0.5:
+            return True
+    return same_teller >= 2
+
+
+def rank(mind, concerned, n, recent=4):
+    """The memories an NPC is shown: those about the people and things concerned now, then the newest others.
+    Score = importance/10 + recency (halves each game day) + relevance (0.3 per concerned id the memory is about, at most 0.6)
+    + 0.2 x confidence (1 when unrecorded). Near-duplicates are skipped. Returns (about, recent), rows with text, at,
+    told_by, source and confidence."""
+    found = mind.execute(MEMORIES_ALL).data()
+    if not found:
+        return [], []
+    now, wanted = max(m["at"] for m in found), set(concerned)
+
+    def score(m):
+        overlap = len(wanted & set(m["about"]))
+        return (
+            (m["importance"] if m["importance"] is not None else 5) / 10 + 0.5 ** (max(0, now - m["at"]) / 1440)
+            + 0.3 * min(overlap, 2) + 0.2 * (m["confidence"] if m["confidence"] is not None else 1)
+        )
+
+    def pick(pool, limit):
+        chosen = []
+        for m in pool:
+            if len(chosen) < limit and not repeats(m, chosen):
+                chosen.append(m)
+        return chosen
+
+    about = pick(sorted((m for m in found if wanted & set(m["about"])), key=score, reverse=True), n)
+    left = [m for m in found if m not in about]
+    latest = pick(sorted(left, key=lambda m: m["at"], reverse=True), recent)
+    keep = ("text", "at", "told_by", "source", "confidence")
+    return [{k: m[k] for k in keep} for m in about], [{k: m[k] for k in keep} for m in latest]
+
+
 def mind_context(game_id, npc, concerned):
     mind = mind_of(game_id, npc)
     for row in mind.execute(UNNAMED_TASKS).data():
         mind.execute(NAME_TASK, {"e": row["e"], "id": numbered(mind, "task")})
-    about = rows(mind, ABOUT, ids=concerned, n=MEMORIES)
+    about, recent = rank(mind, concerned, MEMORIES)
     return {
         "self": rows(mind, SELF)[0]["me"],
         "routine": [r["routine"] for r in rows(mind, ROUTINE)],
         "tasks": [task_line(r["task"]) for r in rows(mind, TASKS)],
         "people": [r["person"] for r in rows(mind, PEOPLE, ids=concerned)],
         "about": about,
-        "recent": [m for m in rows(mind, RECENT, n=4) if m not in about],
+        "recent": recent,
         "strongest": rows(mind, STRONGEST),
         "known": [f"{r['id']} ({r['name']})" for r in rows(mind, KNOWN)],
     }
+
+
+def claim_for(event, npc, role):
+    """What the player asserted in an event reaches only those who could hear it: the people addressed, anyone
+    who took part, and, when it was not whispered, everyone who saw it. Everyone else gets the event without it, so
+    a whispered rumour is not known to the whole room. `addressed` says whether it was said to this NPC."""
+    if not event or not event.get("claim"):
+        return event
+    to = event.get("claim_to") or []
+    addressed = not to or npc in to
+    hears = role == "did" or (role == "saw" and (addressed or not event.get("private")))
+    event = {k: v for k, v in event.items() if k not in ("claim_to", "private")}
+    if not hears:
+        event.pop("claim")
+    event["addressed"] = addressed
+    return event
 
 
 def prepare(game_id, npc, role, event, minute):
@@ -705,8 +800,11 @@ def prepare(game_id, npc, role, event, minute):
     if event and role in ("did", "saw") and says_name(f"{event['name']} {event['description']}", player["name"]):
         learn_name(game_id, npc)
     known_name = knows_name(game_id, npc)
+    event = claim_for(event, npc, role)
     if event and not known_name:
         event = {**event, "name": mask(event["name"], player["name"]), "description": mask(event["description"], player["name"])}
+        if event.get("claim"):
+            event["claim"] = mask(event["claim"], player["name"])
     known = {r["id"] for r in rows(world, PLAYER_KNOWS)}
     senses = rows(world, SENSES, id=npc)[0]
     for p in senses["people"]:
@@ -721,8 +819,19 @@ def prepare(game_id, npc, role, event, minute):
     return senses, context, event
 
 
-def remember_does(game_id, npc, lately, does):
-    mind_of(game_id, npc).execute("MATCH (s:Self) SET s.lately = $lately", {"lately": [*lately, does][-3:]})
+def remember(game_id, npc, does, says, to, minute):
+    """What this NPC just did and said, kept on Self so its next prompt shows it: the last 3 `does` and the last 6
+    lines spoken, each with when and to whom."""
+    mind = mind_of(game_id, npc)
+    me = rows(mind, SELF)[0]["me"]
+    props = {}
+    if does:
+        props["lately"] = [*(me.get("lately") or []), does][-3:]
+    if says:
+        target = player_called(game_id, npc) if to == "player" else (to or "the room")
+        props["said"] = [*(me.get("said") or []), f"{clock(minute)}, to {target}: {says}"][-6:]
+    if props:
+        mind.execute("MATCH (s:Self) SET s += $props", {"props": props})
 
 
 def reflect_context(game_id, npc, concerned):
@@ -755,7 +864,7 @@ def think(owner, game_id, npc, messages, trace):
 
 
 def event_line(event, role):
-    told = f"{event['name']}: {event['description']}"
+    told = f"{event['name']}: {event['description']}" + (f"\nWhat was said: {event['claim']}" if event.get("claim") else "")
     if role == "heard":
         return (
             f"You heard this from {event['place_name']}, nearby: {told}\n"
@@ -786,13 +895,15 @@ def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=
             senses=json.dumps({k: senses[k] for k in ("place", "within", "people", "items", "exits", "you")}, indent=1),
             routine=json.dumps(c["routine"]), tasks=json.dumps(c["tasks"]), people=json.dumps(c["people"]),
             memories=memory_lines(c["about"]), recent=memory_lines(c["recent"]), known="; ".join(c["known"]),
-            lately="; ".join(me.get("lately") or []) or "nothing yet", label_rule=label_rule,
+            lately="; ".join(me.get("lately") or []) or "nothing yet", said="\n".join(me.get("said") or []) or "nothing yet", label_rule=label_rule,
         )
         system += glossary(language, user)
         answer = think(owner, game_id, npc, [{"role": "system", "content": system}, {"role": "user", "content": user}], trace)
         world = owner.call(store.apply_edits, game_id, listed(answer.get("world")), changed)
-        if str(answer.get("does") or "").strip():
-            owner.call(remember_does, game_id, npc, me.get("lately") or [], str(answer["does"]).strip())
+        owner.call(
+            remember, game_id, npc, str(answer.get("does") or "").strip(), spoken(answer.get("says")),
+            answer.get("to") if isinstance(answer.get("to"), str) else None, minute,
+        )
     except llm.LLMError as e:
         trace.append({"step": f"{npc} failed", "error": str(e)})
         return None
@@ -887,7 +998,7 @@ def brief(game_id, npc):
     player = c["people"][0] if c["people"] else None
     return {
         "id": npc, "name": c["self"]["name"], "personality": c["self"].get("personality"), "at": status["at"],
-        "holds": status["holds"], "routine": c["routine"], "tasks": c["tasks"], "feels": c["strongest"],
+        "holds": status["holds"], "routine": c["routine"], "tasks": c["tasks"], "feels": c["strongest"], "said_lately": c["self"].get("said") or [],
         "remembers": memory_lines(c["recent"]).splitlines(), "calls_the_player": player_called(game_id, npc),
         **({"last_spoke_to_player": clock(c["self"]["spoke_to_player"])} if c["self"].get("spoke_to_player") is not None else {}),
         "the_player": {"trust": player.get("trust"), "liking": player.get("liking"), "remembers": memory_lines(c["about"][:3]).splitlines()}
@@ -905,7 +1016,7 @@ def person(game_id, npc, other):
         "status": {"where": status["place"], "holds": status["holds"], **visible}, "tasks": c["tasks"],
         "about_the_other": c["people"][0] if c["people"] else "has never met them",
         "remembers_about_the_other": memory_lines(c["about"]).splitlines(),
-        "also_on_their_mind": memory_lines(c["recent"]).splitlines(),
+        "also_on_their_mind": memory_lines(c["recent"]).splitlines(), "said_lately": me.get("said") or [],
     }
     return block, c["known"]
 
@@ -932,6 +1043,10 @@ def settle(game_id, m, scene, minute, changed=None):
     if any(says_name(x["says"], player_of(store.store(game_id))["name"]) for x in lines):
         for x in (a, b, *bystanders):
             learn_name(game_id, x)
+    for x, other in ((a, b), (b, a)):
+        mine = " ".join(l["says"] for l in lines if l["who"] == x and l["says"])
+        if mine:
+            remember(game_id, x, "", mine, other, minute)
     if any(x["says"] for x in lines):
         for x, other in ((a, b), (b, a)):
             hear(game_id, x, other, f"My talk with {names[other]}:\n{told}", about, minute)
@@ -943,7 +1058,7 @@ def settle(game_id, m, scene, minute, changed=None):
         heard_about = [event_id, *(i for x in said for i in ids(x.get("about")))]
         for bystander in bystanders:
             if has_mind(game_id, bystander):
-                hear(game_id, bystander, speaker, f"I overheard {names[speaker]} say to {names[other]}: {words}", heard_about, minute, 3)
+                hear(game_id, bystander, speaker, f"I overheard {names[speaker]} say to {names[other]}: {words}", heard_about, minute, 3, overheard=True)
     opened = {a: f"You went to find {names[b]} at {m['place_name']}: {m['purpose']}", b: f"{names[a]} came to talk to you at {m['place_name']}."}
     reflect = [
         {

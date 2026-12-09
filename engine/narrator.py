@@ -94,8 +94,9 @@ How to resolve the action:
 
 When you know enough, reply with the answer, one JSON object only, no prose:
 {"possible": true, "outcome": "what really happened as the player perceives it, plain facts, one to three sentences", "edits": [], "minutes": 5,
- "event": {"name": "short title", "description": "what happened, as a witness would tell it", "loud": false, "others_did": ["ids of other characters who took part"], "about": ["ids of items, places or groups it concerned"],
+ "event": {"name": "short title", "description": "what happened, as a witness would see and hear it, without the content of anything the player asserted", "claim": null, "claim_to": [], "private": false, "loud": false, "others_did": ["ids of other characters who took part"], "about": ["ids of items, places or groups it concerned"],
    "place": "id of where it happened: where the player starts or ends up", "after": 0}}
+event.claim: when the player tells someone something, accuses, boasts, claims to be or know something, passes on a rumour or lies, put what they asserted here in one plain sentence, third person, the player by role or looks ("a pedlar says a traveller told her the miller cuts the flour with chalk"), and keep it out of the description, which says only that they said it ("the pedlar murmurs something to the innkeeper"). Null when nothing was asserted. Questions, orders and plain trade are not claims. event.claim_to: ids of the people addressed (empty when said to the whole room). event.private: true when only those addressed can hear it (whispered, said low).
 event.after: minutes into the action when the notable part happened: 0 when it happens first (paying, then sleeping all night), the walking minutes when it happens on arrival."""
 
 RESOLVE_USER = """Now: $time.
@@ -350,6 +351,9 @@ def record_event(game_id, plan, place, minute, changed, trace):
     noticed.update({c: "heard" for c in seen["heard"] if c not in noticed})
     event_id = f"{slug(str(event['name']))}_{minute}"
     record = {"label": "Event", "id": event_id, "name": str(event["name"]), "description": str(event.get("description") or event["name"]), "at": minute}
+    claim = str(event.get("claim") or "").strip()
+    if claim:
+        record["claim"] = claim
     edits = [
         {"create": record},
         {"link": {"from": event_id, "type": "AT", "to": place}},
@@ -362,7 +366,8 @@ def record_event(game_id, plan, place, minute, changed, trace):
         return None, {}
     linked = {e["source"] for e in changed["edges"] if e["type"] == "INVOLVED_IN" and e["target"] == event_id}
     noticed = {c: role for c, role in noticed.items() if c in linked}
-    return {k: v for k, v in record.items() if k != "label"} | {"place": place, "loud": loud}, noticed
+    said = {"claim_to": [c for c in event.get("claim_to") or [] if isinstance(c, str)], "private": event.get("private") is True} if claim else {}
+    return {k: v for k, v in record.items() if k != "label"} | {"place": place, "loud": loud} | said, noticed
 
 
 def npc_reactions(game_id, noticed, event, changed=None, trace=None, level="normal", language="English", length="normal"):

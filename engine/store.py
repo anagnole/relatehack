@@ -24,6 +24,15 @@ ENDS = {
     "INVOLVED_IN": ({"Character"}, {"Event"}),
 }
 SLUG = re.compile(r"[a-z0-9_]+")
+
+
+def rate(told_by, trust=None, overheard=False):
+    """How a memory was come by and how sure its owner is: first-hand is certain, what someone told you is
+    weighed by your trust in them (-1 to 1 gives 0.15 to 0.85, a stranger 0.5), overheard speech a little less."""
+    if not told_by:
+        return {"source": "saw", "confidence": 1.0}
+    t = max(-1.0, min(1.0, float(trust or 0)))
+    return {"source": "overheard" if overheard else "told", "confidence": round(max(0.05, 0.5 + 0.35 * t - (0.1 if overheard else 0)), 2)}
 REL_TYPE = re.compile(r"[A-Z][A-Z0-9_]*")
 
 WORLD_SCHEMA = """World graph, queried with Cypher.
@@ -42,7 +51,7 @@ Rules the engine enforces: a character moves only along LEADS_TO routes, otherwi
 MIND_SCHEMA = """Mind graph of one NPC, queried with Cypher. It holds what this NPC believes, which may differ from the world.
 - (Self {id, name, personality, voice}): one node, id = the NPC's world id; it becomes the NPC's system prompt. personality says how talkative, honest and gossipy the NPC is, which decides how news spreads.
 - Character, Place, Item, Event nodes use the world's ids but hold this NPC's version (name, description, anything it believes). Add one when first met or heard of.
-- (Memory {text, at, importance, role}): at = the world minute, importance 1 to 10; role (saw or heard) when it records an event this NPC perceived. -[:ABOUT]-> every Character, Place, Item or Event it involves; -[:TOLD_BY]->(Character) when heard second-hand.
+- (Memory {text, at, importance, role, source, confidence}): at = the world minute, importance 1 to 10; role (saw or heard) when it records an event this NPC perceived; source = saw, heard, told, overheard or own; confidence 0 to 1, how sure the NPC is (1 for what it saw itself; what it was told is weighed by its trust in the teller). -[:ABOUT]-> every Character, Place, Item or Event it involves; -[:TOLD_BY]->(Character) when heard second-hand.
 - (Character)-[:AT {seen}]->(Place) and (Character)-[:HAS {seen}]->(Item): where this NPC last saw someone and what they held; seen is the world minute.
 - (Self)-[:FEELS {trust, liking}]->(Character): each from -1 to 1.
 - (Routine {what, days, from, to})-[:AT]->(Place): where the NPC usually is; from and to are HH:MM, days in plain words ("every day but the rest day").

@@ -26,7 +26,7 @@ FREE_TYPE = re.compile(r"[A-Z][A-Z0-9_]*")
 MEMORY = (
     "MATCH (x) WHERE x.id IN $about AND NOT x:Self "
     "WITH collect(x) AS xs "
-    "CREATE (m:Memory {text: $text, at: $at, importance: $importance}) "
+    "CREATE (m:Memory {text: $text, at: $at, importance: $importance, source: $source, confidence: $confidence}) "
     "FOREACH (x IN xs | CREATE (m)-[:ABOUT]->(x)) "
     "WITH m MATCH (t:Character {id: $told_by}) CREATE (m)-[:TOLD_BY]->(t)"
 )
@@ -586,8 +586,9 @@ def write_mind(db, w, npc, mind):
         "UNWIND $rows AS r MATCH (p:Place {id: r.place}) CREATE (:Routine {what: r.what, days: r.days, from: r.from, to: r.to})-[:AT]->(p)",
         {"rows": mind["routine"]},
     )
+    trust = {r["id"]: r["trust"] for r in mind["people"]}
     for m in mind["memories"]:
-        db.execute(MEMORY, m)
+        db.execute(MEMORY, {**m, **store.rate(m["told_by"], trust.get(m["told_by"]))})
 
 
 def tellings(w, minds):
@@ -625,7 +626,7 @@ def write_tellings(game_id, w, minds):
                 belief = w["events"][node_id]["knows"].get(teller) if node_id in w["events"] else None
                 add_nodes(db, kind_of(w, node_id), [world_node(w, node_id, belief)])
         for m in memories:
-            db.execute(MEMORY, m)
+            db.execute(MEMORY, {**m, "source": "own", "confidence": 1.0})
 
 
 def write_player(db, data):
