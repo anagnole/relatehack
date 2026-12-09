@@ -8,7 +8,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 
 import relate
 
-from engine import llm, narrator, store
+from engine import embed, llm, narrator, store
 from engine.generate import clock
 from engine.narrator import ask_json, fill, now, slug
 
@@ -66,7 +66,7 @@ STRONGEST = (
 )
 MEMORIES_ALL = """
 MATCH (m:Memory) OPTIONAL MATCH (m)-[:TOLD_BY]->(t)
-RETURN m.text AS text, m.at AS at, m.importance AS importance, m.confidence AS confidence, m.source AS source,
+RETURN elementId(m) AS id, m.text AS text, m.at AS at, m.importance AS importance, m.confidence AS confidence, m.source AS source,
        t.id AS told_by, [(m)-[:ABOUT]->(x) | x.id] AS about
 ORDER BY m.at DESC LIMIT 400
 """
@@ -763,22 +763,42 @@ def repeats(m, chosen):
     return same_teller >= 2
 
 
-def rank(mind, concerned, n, recent=4):
-    """The memories an NPC is shown: those about the people and things concerned now, then the newest others.
-    Score = importance/10 + recency (halves each game day) + relevance (0.3 per concerned id the memory is about, at most 0.6)
-    + 0.2 x confidence (1 when unrecorded). Near-duplicates are skipped. Returns (about, recent), rows with text, at,
-    told_by, source and confidence."""
+SIMILAR_FLOOR = 0.15
+SIMILAR_SHARE = 0.6
+SIMILAR_WEIGHT = 1.0
+
+
+def rank(mind, concerned, n, recent=4, cue=None, explain=False):
+    """The memories an NPC is shown: those about the people and things concerned now or like what is happening now,
+    then the newest others. Score = importance/10 + recency (halves each game day) + relevance (0.3 per concerned id
+    the memory is ABOUT, at most 0.6) + 0.2 x confidence (1 when unrecorded) + 1.0 x vector similarity scaled to the best match to `cue`
+    (engine/embed.py, Relate's vector index; 0 when EMBED_MODEL is off or fails). A memory enters the first list by
+    being about someone concerned or by similarity: at least SIMILAR_FLOOR and at least SIMILAR_SHARE of the best match (models differ in how high a good cosine is, 0.25 for one, 0.8 for another). Near-duplicates are skipped. Returns
+    (about, recent), rows with text, at, told_by, source and confidence (plus score and parts when `explain`)."""
     found = mind.execute(MEMORIES_ALL).data()
     if not found:
         return [], []
     now, wanted = max(m["at"] for m in found), set(concerned)
+    sims = embed.similar(mind, cue)
+    # the memory of the event that is the cue itself was written a moment ago and matches it almost word for word:
+    # it must not set the bar for the older memories (found 9 Dec: it cut every related memory out)
+    current = {m["id"] for m in found if m["at"] >= now}
+    sims = {i: v for i, v in sims.items() if i not in current}
+    best = max(sims.values(), default=0.0)
+    cutoff = max(SIMILAR_FLOOR, SIMILAR_SHARE * best)
+    sims = {i: v / best for i, v in sims.items() if v >= cutoff}  # 0 to 1 against the best match, so a model's cosine range does not matter
+
+    def parts(m):
+        return {
+            "importance": (m["importance"] if m["importance"] is not None else 5) / 10,
+            "recency": 0.5 ** (max(0, now - m["at"]) / 1440),
+            "about": 0.3 * min(len(wanted & set(m["about"])), 2),
+            "confidence": 0.2 * (m["confidence"] if m["confidence"] is not None else 1),
+            "similar": SIMILAR_WEIGHT * sims.get(m["id"], 0.0),
+        }
 
     def score(m):
-        overlap = len(wanted & set(m["about"]))
-        return (
-            (m["importance"] if m["importance"] is not None else 5) / 10 + 0.5 ** (max(0, now - m["at"]) / 1440)
-            + 0.3 * min(overlap, 2) + 0.2 * (m["confidence"] if m["confidence"] is not None else 1)
-        )
+        return sum(parts(m).values())
 
     def pick(pool, limit):
         chosen = []
@@ -787,18 +807,27 @@ def rank(mind, concerned, n, recent=4):
                 chosen.append(m)
         return chosen
 
-    about = pick(sorted((m for m in found if wanted & set(m["about"])), key=score, reverse=True), n)
+    pool = (m for m in found if wanted & set(m["about"]) or m["id"] in sims)
+    about = pick(sorted(pool, key=score, reverse=True), n)
     left = [m for m in found if m not in about]
     latest = pick(sorted(left, key=lambda m: m["at"], reverse=True), recent)
     keep = ("text", "at", "told_by", "source", "confidence")
-    return [{k: m[k] for k in keep} for m in about], [{k: m[k] for k in keep} for m in latest]
+
+    def row(m):
+        out = {k: m[k] for k in keep}
+        if explain:
+            p = parts(m)
+            out["score"], out["parts"] = score(m), {k: round(v, 2) for k, v in p.items() if v}
+        return out
+
+    return [row(m) for m in about], [row(m) for m in latest]
 
 
-def mind_context(game_id, npc, concerned):
+def mind_context(game_id, npc, concerned, cue=None):
     mind = mind_of(game_id, npc)
     for row in mind.execute(UNNAMED_TASKS).data():
         mind.execute(NAME_TASK, {"e": row["e"], "id": numbered(mind, "task")})
-    about, recent = rank(mind, concerned, MEMORIES)
+    about, recent = rank(mind, concerned, MEMORIES, cue=cue)
     return {
         "self": rows(mind, SELF)[0]["me"],
         "routine": [r["routine"] for r in rows(mind, ROUTINE)],
@@ -846,7 +875,8 @@ def prepare(game_id, npc, role, event, minute):
         else:
             p["known_to_player"] = p["id"] in known
     about = perceive(game_id, npc, senses, event, role, minute)
-    context = mind_context(game_id, npc, list(dict.fromkeys([p["id"] for p in senses["people"]] + about)))
+    cue = " ".join(str(event.get(k) or "") for k in ("name", "description", "claim")) if event else ""
+    context = mind_context(game_id, npc, list(dict.fromkeys([p["id"] for p in senses["people"]] + about)), cue=cue)
     context["setting"] = rows(world, WORLD)[0]["setting"]
     context["player_knows_me"] = npc in known
     return senses, context, event

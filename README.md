@@ -21,6 +21,8 @@ The relationships that matter:
 - Why this mode: Relate keeps one graph per store. Each NPC's mind is its own graph, so it is its own file you can open and query on its own.
 - What the graph models: the world graph holds places, NPCs, the player, items, vehicles and the game clock. Each mind graph holds that NPC's memories, linked to the people, places and items they are about, plus who told it what and its goals for the day.
 
+- Vector search: with `EMBED_MODEL` set, each Memory in a mind also carries a Relate vector (`emb`) under a `memory_embeddings` vector index, and recall combines `SEARCH ... IN (VECTOR INDEX ...)` similarity with the graph (importance, recency, ABOUT the people concerned, confidence, TOLD_BY). `python -m engine.embed <game> <npc> "what is on its mind"` prints the ranking with each part.
+
 ## Setup and run
 
 Prerequisites: Python 3.12 and [uv](https://docs.astral.sh/uv/).
@@ -39,6 +41,7 @@ Bring your own. They go in `.env`, which git ignores.
 
 - Images: [fal.ai](https://fal.ai), as `FAL_KEY`.
 - LLM: provider and model TBD.
+- Embeddings (optional): `EMBED_MODEL` (and `EMBED_API_KEY` if it is not your LLM key) turns on semantic recall in the NPC minds, see below. `EMBED_MODEL=hash` runs it offline with no key, matching shared words only.
 
 ## Where the data lives
 

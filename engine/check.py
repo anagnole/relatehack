@@ -3,7 +3,7 @@ import math
 import tempfile
 from pathlib import Path
 
-from engine import generate, npcs, sample, store
+from engine import embed, generate, npcs, sample, store
 
 WHERE_IS_PLAYER = "MATCH (:Player)-[:AT]->(p:Place) RETURN p.id AS at"
 
@@ -197,6 +197,40 @@ def map_checks(game, first_map):
     assert spots(old) == spots(first_map) and [p["id"] for p in old["places"] if p["visited"]] == ["square"]
 
 
+def embed_checks(game):
+    """Semantic recall on Relate's vector index (the offline `hash` stand-in): a memory about nobody concerned surfaces
+    because it is like the cue, the vectors and the index survive closing and reopening the store, and with EMBED_MODEL
+    unset rank is the graph score alone."""
+    import os
+    keep = os.environ.get("EMBED_MODEL")
+    try:
+        os.environ["EMBED_MODEL"] = ""
+        mind = npcs.mind_of(game, "brenna")
+        plain, _ = npcs.rank(mind, [], 6, cue="someone asks who owes coins for the winter ale")
+        assert plain == [], "with embeddings off, nothing is chosen without a concerned id"
+        os.environ["EMBED_MODEL"] = "hash"
+        embed._down_until = 0.0
+        about, _ = npcs.rank(mind, [], 6, cue="someone asks who owes coins for the winter ale", explain=True)
+        show("Brenna's memories for a cue about money owed, no one concerned", about)
+        best = max(about, key=lambda m: m["parts"].get("similar", 0))
+        assert best["text"].startswith("Tomas still owes") and best["parts"]["similar"] > 0.3
+        store.close_game(game)
+        store.open_game(game)
+        mind = npcs.mind_of(game, "brenna")
+        assert mind.execute("MATCH (m:Memory) WHERE m.emb IS NULL RETURN count(m) AS n").data() == [{"n": 0}], "vectors are stored"
+        found = mind.execute(
+            "MATCH (m:Memory) SEARCH m IN (VECTOR INDEX memory_embeddings FOR vector($v, 256, FLOAT32) LIMIT 1) SCORE AS s RETURN m.text AS text",
+            {"v": embed.hashed("pip hanging round the back door at closing time")},
+        ).data()
+        assert found and found[0]["text"].startswith("Pip was hanging"), "the index answers after a reopen"
+        embed.HASH_DIMENSIONS = 128
+        about, _ = npcs.rank(mind, [], 6, cue="someone asks who owes coins for the winter ale", explain=True)
+        assert any(m["parts"].get("similar") for m in about), "after a change of vector size the index is rebuilt and answers"
+    finally:
+        embed.HASH_DIMENSIONS = 256
+        os.environ["EMBED_MODEL"] = keep or ""
+
+
 def main():
     generator_checks()
     store.SAVES = Path(tempfile.mkdtemp())
@@ -322,6 +356,7 @@ def main():
     map_checks(game, first_map)
     time_checks(game)
     provenance_checks(game)
+    embed_checks(game)
     store.close_game(game)
     print("\nall checks passed")
 
