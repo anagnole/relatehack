@@ -92,10 +92,12 @@ CREATE
   (m2:Memory {text: 'Pip was hanging round the back door at closing time last night.', at: 2820, importance: 5}),
   (m3:Memory {text: 'Tomas still owes me 12 coins for the winter ale.', at: 2400, importance: 4}),
   (m4:Memory {text: 'I told Oswin I think Pip took the ale.', at: 3600, importance: 3}),
+  (m5:Memory {text: 'Tomas says Pip came in late the morning my casks went, with mud to his knees.', at: 3340, importance: 5, source: 'told', confidence: 0.71}),
   (m1)-[:ABOUT]->(cellar), (m1)-[:ABOUT]->(casks),
   (m2)-[:ABOUT]->(pip), (m2)-[:ABOUT]->(cellar),
   (m3)-[:ABOUT]->(tomas),
-  (m4)-[:ABOUT]->(oswin), (m4)-[:ABOUT]->(pip)
+  (m4)-[:ABOUT]->(oswin), (m4)-[:ABOUT]->(pip),
+  (m5)-[:ABOUT]->(pip), (m5)-[:TOLD_BY]->(tomas)
 """,
     "tomas": """
 CREATE
@@ -115,7 +117,7 @@ CREATE
   (me)-[:WANTS]->(:Goal {id: 'pay_brenna', text: 'Pay Brenna the 12 coins once Oswin pays me.', done: false, at: 4020}),
   (m1:Memory {text: 'Oswin paid half for the gear wheel and says the rest comes after harvest.', at: 1000, importance: 6}),
   (m2:Memory {text: 'Brenna asked twice this week about the 12 coins.', at: 2400, importance: 4}),
-  (m3:Memory {text: 'Pip came in late this morning, yawning, with mud to his knees.', at: 3240, importance: 5}),
+  (m3:Memory {text: 'Pip came in late this morning, yawning, with mud to his knees.', at: 3240, importance: 5, source: 'saw', confidence: 1.0}),
   (m1)-[:ABOUT]->(oswin), (m1)-[:ABOUT]->(gear),
   (m2)-[:ABOUT]->(brenna),
   (m3)-[:ABOUT]->(pip)
@@ -140,7 +142,7 @@ CREATE
   (me)-[:WANTS]->(:Goal {id: 'hurry_gear', text: 'Press Tomas to finish the gear wheel.', when: 'tomorrow', done: false, at: 4020}),
   (m1:Memory {text: 'I buried my strongbox in the reeds on Heron Isle.', at: 60, importance: 9}),
   (m2:Memory {text: 'The flood sank my rowboat under the bridge.', at: 300, importance: 7}),
-  (m3:Memory {text: 'Brenna says Pip stole two casks of her ale.', at: 3600, importance: 5}),
+  (m3:Memory {text: 'Brenna says Pip stole two casks of her ale.', at: 3600, importance: 5, source: 'told', confidence: 0.64}),
   (m4:Memory {text: 'Tomas has still not finished my gear wheel.', at: 3900, importance: 4}),
   (m1)-[:ABOUT]->(box), (m1)-[:ABOUT]->(isle),
   (m2)-[:ABOUT]->(boat),
@@ -164,7 +166,7 @@ CREATE
   (me)-[:WANTS]->(:Goal {id: 'save_for_road', text: 'Save coins for the road to the city.', done: false, at: 4020}),
   (m1:Memory {text: 'I rolled two casks out of the inn cellar and hid them in the woods.', at: 2850, importance: 8}),
   (m2:Memory {text: 'Brenna gave me a long look across the square today.', at: 3700, importance: 5}),
-  (m3:Memory {text: 'Tomas says Oswin still owes him for the gear wheel.', at: 3400, importance: 3}),
+  (m3:Memory {text: 'Tomas says Oswin still owes him for the gear wheel.', at: 3400, importance: 3, source: 'told', confidence: 0.74}),
   (m1)-[:ABOUT]->(casks), (m1)-[:ABOUT]->(woods), (m1)-[:ABOUT]->(brenna),
   (m2)-[:ABOUT]->(brenna),
   (m3)-[:ABOUT]->(oswin), (m3)-[:ABOUT]->(tomas), (m3)-[:TOLD_BY]->(tomas)

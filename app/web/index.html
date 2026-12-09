@@ -349,6 +349,7 @@
   .edge-label { fill: var(--accent); font-size: 11px; }
   svg.focused .node:not(.near) { opacity: 0.25; }
   svg.focused .edge:not(.near) { opacity: 0.12; }
+  .node.traced circle { stroke: var(--accent); stroke-width: 3.5; }
   .node.chosen circle { stroke: var(--text); stroke-width: 3; }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 0 0; font-size: 14px; color: var(--soft); }
   .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; }
@@ -371,6 +372,22 @@
   .info li .link { text-align: left; }
   .info li b { font-weight: 400; color: var(--accent); font-size: 13px; }
   .info li small { color: var(--soft); }
+  .info .trace-btn { margin: 0 0 12px; background: var(--accent); color: var(--strip); border: 0; border-bottom: 3px solid #a97a1a; padding: 6px 12px; font: 700 16px var(--font); letter-spacing: 0.05em; cursor: pointer; min-height: 36px; }
+  .info .trace-btn:disabled { opacity: 0.6; cursor: default; }
+  .info .trace { margin: 0 0 12px; display: flex; flex-direction: column; }
+  .info .trace h3 { margin-top: 0; }
+  .info .trace .hop { border: 2px solid var(--border); background: var(--strip); padding: 7px 9px; }
+  .info .trace .hop.origin { border-color: var(--accent); }
+  .info .trace .hop .who { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .info .trace .hop .who b { font-weight: 600; }
+  .info .trace .hop .how { color: var(--accent); font-size: 14px; }
+  .info .trace .hop p { margin: 3px 0 5px; color: var(--soft); font-size: 14px; overflow-wrap: anywhere; }
+  .info .trace .conf { height: 7px; background: var(--page); border: 1px solid var(--border); }
+  .info .trace .conf i { display: block; height: 5px; background: var(--accent); }
+  .info .trace .gap { color: var(--soft); font-size: 13px; padding: 3px 0 3px 12px; border-left: 2px solid var(--accent); margin-left: 12px; }
+  .info .trace .trace-verdict { margin: 0 0 8px; color: var(--text); font-size: 15px; }
+  .info .trace .gap b { color: var(--accent); font-weight: 600; }
+  .info .trace .trace-note { color: var(--soft); font-size: 13px; margin: 6px 0 0; }
   .info .close { float: right; background: none; border: 0; color: var(--soft); cursor: pointer; font-size: 20px; line-height: 1; padding: 0 0 0 8px; }
 
   @media (max-width: 760px) {
@@ -1568,15 +1585,20 @@ function render(g, memo, fresh, sim) {
     }));
   }
 
+  // The people on a rumour's chain stay lit, with a ring, while the rest dims; choosing another node clears it.
+  function mark(ids) {
+    g.nodes.forEach((n, i) => { dots[i].classList.toggle("traced", ids.has(n.id)); if (ids.has(n.id)) dots[i].classList.add("near"); });
+  }
+
   function choose(id) {
     memo.chosen = id && byId.has(id) ? id : null;
     root.classList.toggle("focused", !!memo.chosen);
     mine = memo.chosen ? edges.map((e, i) => [e, i]).filter(([e]) => e.source === id || e.target === id) : [];
     const near = new Set([id, ...mine.flatMap(([e]) => [e.source, e.target])]);
-    g.nodes.forEach((n, i) => { dots[i].classList.toggle("near", near.has(n.id)); dots[i].classList.toggle("chosen", n.id === memo.chosen); });
+    g.nodes.forEach((n, i) => { dots[i].classList.toggle("near", near.has(n.id)); dots[i].classList.toggle("chosen", n.id === memo.chosen); dots[i].classList.remove("traced"); });
     lines.forEach((line, i) => line.classList.toggle("near", mine.some(([, j]) => j === i)));
     place();
-    showInfo(memo.chosen && byId.get(memo.chosen), mine.map(([e]) => e), byId, choose);
+    showInfo(memo.chosen && byId.get(memo.chosen), mine.map(([e]) => e), byId, choose, mark);
   }
 
   // Dragging a node pins it under the pointer and warms the simulation, so its neighbours follow on their springs
@@ -1668,7 +1690,50 @@ function panZoom(root, memo, clear, refit) {
   root.ondblclick = event => { if (!event.target.closest(".node")) refit(); };
 }
 
-function showInfo(n, mine, byId, choose) {
+// Rumour trace: for a memory someone told this NPC, the chain through the minds back to where it began.
+const TRACE_HOW = { saw: "saw it", heard: "heard it", own: "its own", told: "told", overheard: "overheard" };
+const TRACE_LOOSE = "A looser link: the same people or things, in other words.";
+
+function traceBox(chain) {
+  const asked = chain[chain.length - 1], first = chain[0];
+  const loose = chain.some(h => h.match === "about");
+  const hops = chain.flatMap((h, i) => {
+    const unknown = h.memory == null, known = h.confidence != null;
+    const how = unknown ? (h.match === "loop" ? "already on this chain" : "nothing earlier in their mind") : (TRACE_HOW[h.source] || "") + (known ? ` · ${Math.round(h.confidence * 100)}% sure` : "");
+    const card = el("div", { class: "hop" + (i === 0 && !h.told_by && !unknown ? " origin" : "") },
+      el("div", { class: "who" }, el("b", {}, h.name), el("span", { class: "how" }, how)),
+      h.text ? el("p", {}, h.text) : el("p", {}, h.match === "loop" ? "The rumour has come back round to " + h.name + ", so the trace stops here." : "The chain stops here: the trace found no earlier memory of theirs about this."),
+      known ? el("div", { class: "conf" }, el("i", { style: `width:${Math.round(h.confidence * 100)}%` })) : null);
+    const next = chain[i + 1];
+    return next ? [card, el("div", { class: "gap", title: h.match === "about" ? TRACE_LOOSE : "" },
+      `told ${next.name}${next.at != null ? ` at ${clock(next.at)}` : ""}`, h.match === "about" ? el("b", {}, " ~") : null)] : [card];
+  });
+  const verdict = chain.length === 1 ? `${asked.name} knows this first-hand.`
+    : first.match === "loop" ? `This rumour goes in a circle: it came back round to ${first.name}.`
+    : first.memory == null ? `The trace cannot go back past ${first.name}.`
+    : `It began with ${first.name} (${TRACE_HOW[first.source] || "first-hand"}) and reached ${asked.name} in ${chain.length - 1} ${chain.length === 2 ? "step" : "steps"}.`;
+  return el("div", { class: "trace" }, el("h3", {}, "How " + asked.name + " knows this"), el("p", { class: "trace-verdict" }, verdict), ...hops,
+    el("p", { class: "trace-note" }, loose ? "~ " + TRACE_LOOSE + " " : "", "Confidence follows trust in each teller; the trace only reads what is stored."));
+}
+
+function addTrace(info, n, out, mark) {
+  if (!target.startsWith("npc:") || !n.labels.includes("Memory") || !out.some(e => e.type === "TOLD_BY")) return;
+  const btn = el("button", { class: "trace-btn", type: "button" }, "Trace this rumour");
+  const slot = el("div", {});
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      const chain = await api(`/games/${game}/trace?npc=${encodeURIComponent(target.slice(4))}&memory=${encodeURIComponent(n.id)}`);
+      if (slot.isConnected) { slot.replaceChildren(traceBox(chain)); btn.remove(); mark(new Set(chain.map(h => h.npc))); }
+    } catch (e) {
+      btn.disabled = false;
+      if (slot.isConnected) slot.replaceChildren(el("p", { class: "trace-note" }, "Could not trace this: " + e.message));
+    }
+  };
+  info.querySelector(".labels-line").after(btn, slot);
+}
+
+function showInfo(n, mine, byId, choose, mark) {
   const info = $("info");
   info.hidden = !n;
   if (!n) return;
@@ -1686,6 +1751,7 @@ function showInfo(n, mine, byId, choose) {
     out.length ? el("ul", {}, ...out.map(e => el("li", {}, el("b", {}, e.type), " ", link(e.target), extra(e)))) : null,
     into.length ? el("h3", {}, "Pointed to by") : null,
     into.length ? el("ul", {}, ...into.map(e => el("li", {}, link(e.source), " ", el("b", {}, e.type), extra(e)))) : null].filter(Boolean));
+  addTrace(info, n, out, mark);
 }
 
 function drawLegend(g, fresh) {
