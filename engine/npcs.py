@@ -440,6 +440,34 @@ def how_sure(mind, npc, body):
     return {"source": source, "confidence": round(scale(body.get("confidence"), 0, 1, {"saw": 1.0, "heard": 0.8}.get(source, 0.9)), 2)}
 
 
+OWN_ACT = re.compile(r"\s*I (told|said|asked|answered|replied|warned|gave|handed|showed|sold|offered|paid|promised)\b", re.I)
+
+
+def provenance(mind, npc, body, minute):
+    """The backstop for rumours passing as first-hand knowledge. A new memory that names no teller, in the same scene as a
+    memory this NPC only heard or was told, and about the same things and saying much the same, is that rumour in the NPC's
+    own words: it takes that teller and the lower of the two confidences. Returns {told_by, source, confidence} or None."""
+    mine = {w for w in words_of(body.get("text")) if len(w) > 3}
+    about = set(ids(body.get("about")))
+    if body.get("told_by") or body.get("source") in ("told", "overheard") or not mine or OWN_ACT.match(str(body.get("text"))):
+        return None
+    best = None
+    for m in mind.execute(
+        "MATCH (m:Memory)-[:TOLD_BY]->(t) WHERE m.at = $at AND m.source IN ['told', 'overheard'] AND t.id <> $npc "
+        "RETURN m.text AS text, m.source AS source, m.confidence AS confidence, t.id AS told_by, [(m)-[:ABOUT]->(x) | x.id] AS about",
+        {"at": minute, "npc": npc},
+    ).data():
+        theirs = {w for w in words_of(m["text"]) if len(w) > 3}
+        score = len(mine & theirs) / min(len(mine), len(theirs)) if theirs else 0
+        if about & set(m["about"]) and score > 0.5 and (best is None or score > best[0]):
+            best = (score, m)
+    if best is None:
+        return None
+    m = best[1]
+    own = scale(body.get("confidence"), 0, 1, 0.9)
+    return {"told_by": m["told_by"], "source": m["source"], "confidence": round(min(own, m["confidence"] if m["confidence"] is not None else own), 2)}
+
+
 def _create(mind, world, npc, body, minute):
     label = body.get("label")
     props = {k: v for k, v in body.items() if k not in ("label", "about", "told_by", "source", "confidence") and v is not None}
@@ -450,7 +478,12 @@ def _create(mind, world, npc, body, minute):
         raise store.Refused(f"a new {label} needs {needs}")
     if label == "Memory":
         props.update(id=numbered(mind, f"memory_{minute}"), at=minute, importance=round(scale(props.get("importance"), 1, 10, 5)))
-        props.update(how_sure(mind, npc, body))
+        found = provenance(mind, npc, body, minute)
+        if found:
+            body = {**body, "told_by": found["told_by"]}
+            props.update(source=found["source"], confidence=found["confidence"])
+        else:
+            props.update(how_sure(mind, npc, body))
     elif label == "Goal":
         props.update(id=numbered(mind, "task"), done=props.get("done") is True, at=minute)
     elif label == "Routine":

@@ -88,6 +88,28 @@ def generator_checks():
         assert "b_key" in str(e)
 
 
+def provenance_checks(game):
+    """A rumour Oswin was told, restated in his own words, must not come out first-hand."""
+    minute = store.store(game).execute("MATCH (w:World) RETURN w.minute AS m").data()[0]["m"] + 5000
+    told = {"label": "Memory", "text": 'Brenna said to Oswin: "Pip took the ale casks."', "importance": 6, "told_by": "brenna", "about": ["pip"], "source": "told"}
+    own = {"label": "Memory", "text": "Pip took the ale casks, it seems.", "importance": 6, "about": ["pip"], "confidence": 0.9}
+    unrelated = {"label": "Memory", "text": "The mill wheel needs new grease before the week is out.", "importance": 4, "about": ["pip"]}
+    acted = {"label": "Memory", "text": "I told Brenna the ale casks were none of my business.", "importance": 4, "about": ["pip"]}
+    later = {"label": "Memory", "text": "Pip took the ale casks, it seems.", "importance": 6, "about": ["pip"]}
+    npcs.apply_mind(game, "oswin", [{"create": told}, {"create": own}, {"create": unrelated}, {"create": acted}], minute)
+    npcs.apply_mind(game, "oswin", [{"create": later}], minute + 60)
+    got = {}
+    mind = npcs.mind_of(game, "oswin")
+    for m in mind.execute("MATCH (m:Memory) WHERE m.at >= $at OPTIONAL MATCH (m)-[:TOLD_BY]->(t) RETURN m.text AS text, m.source AS source, m.confidence AS confidence, t.id AS by ORDER BY m.at", {"at": minute}).data():
+        got.setdefault(m["text"], []).append(m)
+    show("Oswin's memories of a rumour, restated and not", got)
+    same_scene, later_scene = got[own["text"]]
+    assert same_scene["source"] == "told" and same_scene["by"] == "brenna" and same_scene["confidence"] == 0.64
+    assert later_scene["source"] == "own" and later_scene["by"] is None, "a later scene is not the rumour's"
+    for other in (unrelated, acted):
+        assert got[other["text"]][0]["source"] == "own" and got[other["text"]][0]["by"] is None
+
+
 def time_checks(game):
     minute = store.store(game).execute("MATCH (w:World) RETURN w.minute AS m").data()[0]["m"]
     npcs.apply_mind(game, "oswin", [{"create": {"label": "Goal", "text": "Ask the smith about the gear.", "when": "tomorrow"}}], minute)
@@ -299,6 +321,7 @@ def main():
 
     map_checks(game, first_map)
     time_checks(game)
+    provenance_checks(game)
     store.close_game(game)
     print("\nall checks passed")
 
