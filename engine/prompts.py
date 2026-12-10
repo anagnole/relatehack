@@ -21,14 +21,16 @@ Make the map: about $places places. $levels
 - A route goes through one outer wall at most: rooms of the same building connect to each other, a building's entrance room connects to the street or ground just outside it, and two buildings connect only over the ground between them, never room to room. A building with no rooms counts as its own wall.
 - "door" (optional) on a route says what closes it: "heavy oak door", "iron gate", "trapdoor". "locked": true when it is kept locked right now (a strongroom, a cellar, the house of someone who is out); then "key" is a new id for the key item (made in the next step), or null when nobody has a key. Lock only a few doors.
 - minutes is the walking time: 1 between rooms, a few minutes across a street, longer to the outskirts.
+- laws: when this world works differently from ours (gods, magic, spirits, powers, technology beyond today's), a few plain sentences: what exists and what can be done, who has it, and its limits and costs. For a realistic world, an empty string: then nothing is possible that is not possible in ours.
+- In a world with laws, the ways of travel they allow (a cloud stair, a portal, a god's flight, a shuttle) are routes too, with minutes for the journey and "way": how one travels and who can ("the gods' flight; only gods, and those they carry"). Such a route may join places that walking cannot, through walls or across the sky. A walk has no way.
 - Include where people live and sleep (houses, rooms above a shop, a bunkhouse, a loft), not only where they work and meet.
 - If the setting gives the player's situation, include the places it names or needs.
 - Kinds are free words: village, district, street, square, building, room, yard, wilds, dock, ...
 - Give the world a name, a slug (the name in lowercase Latin letters with underscores, for the save folder), a short description, the hour the story starts (0 to 23) and an art_style: one line that fixes the look of every picture in this game, chosen to fit the setting: medium, palette and brushwork only ("painterly oil, muted slate, peat and moss palette, heavy brushwork"), never light or time of day, because the clock moves and the picture adds those.
 
-{"world": {"name": "...", "slug": "...", "description": "...", "hour": 18, "art_style": "..."},
+{"world": {"name": "...", "slug": "...", "description": "...", "hour": 18, "art_style": "...", "laws": ""},
  "places": [{"id": "...", "name": "...", "kind": "...", "description": "one or two sentences", "in": "parent id or null", "enclosed": true}],
- "routes": [{"from": "place id", "to": "place id", "minutes": 2, "door": "optional", "locked": false, "key": "key id or null"}]}"""
+ "routes": [{"from": "place id", "to": "place id", "minutes": 2, "door": "optional", "locked": false, "key": "key id or null", "way": "only for travel that is not a walk"}]}"""
 
 PEOPLE = """Setting: $setting
 World: $world
@@ -46,9 +48,10 @@ Add the people, groups and items.
 - $groups groups: families, guilds, gangs, crews, councils. "members" are character ids.
 - About $items items: tools, weapons, food, vehicles, valuables, keys, letters. Each is either "at" a place or "held_by" a character, the other one null. Make a few of them matter: something stolen, hidden, promised or wanted by two people. Every key listed above is one of the items, with exactly that id and kind key, held by whoever would carry it (the owner, a keeper) or hidden somewhere. Nobody is shut behind a locked door without its key.
 - Relations tie people, places, items and groups together. Free types in UPPER_SNAKE_CASE: OWNS, WORKS_AT, LIVES_AT, MARRIED_TO, PARENT_OF, KNOWS {as} (between people), KNOWS_ABOUT (someone knows a secret about a thing or place), OWES {amount}, RIVAL_OF, LOVES, SUSPECTS. Not IN, LEADS_TO, AT, HAS, MEMBER_OF or INVOLVED_IN; those come from the fields above. Give every character two relations or more, and plant tension: a debt, a secret, a rivalry, a crime nobody has solved.
+- powers: in a world with laws (see World), a character who has abilities gets "powers", one plain string, each power with its limit or cost ("swift as thought between places he has been; cannot lie to Zeus"). Ordinary people, and everyone in a world without laws, have none: leave it out.
 - "props" holds any other facts as flat values: coins, age, wounded, locked. An item someone has hidden gets hidden: true and hiding_place (where exactly), so pictures leave it out until someone finds it.
 
-{"characters": [{"id": "...", "name": "...", "description": "...", "at": "place id", "props": {"age": 40}}],
+{"characters": [{"id": "...", "name": "...", "description": "...", "at": "place id", "powers": "only if they have any", "props": {"age": 40}}],
  "groups": [{"id": "...", "name": "...", "kind": "...", "description": "...", "members": ["character id"]}],
  "items": [{"id": "...", "name": "...", "kind": "...", "description": "...", "at": "place id or null", "held_by": "character id or null", "props": {}}],
  "relations": [{"from": "id", "type": "OWES", "to": "id", "props": {"amount": 12}}]}"""
@@ -136,7 +139,7 @@ Ingredients, drawn at random so that every world is different. Follow them; bend
 - What sets the story off: $spark
 - Tone: $tone
 $wanted
-setting: one paragraph of 3 to 5 sentences. A specific, named place at a specific moment, small enough to walk across in under an hour (a quarter of a city, a village, a ship, an estate, a station), its people, and 3 or 4 tensions between them that are about to break: debts, secrets, rivalries, a crime, a love affair. All your own: no names, characters or places from books, films, shows or games. Real historical places and periods are fine; famous real people are not characters.
+setting: one paragraph of 3 to 5 sentences. A specific, named place at a specific moment, small enough to walk across in under an hour (a quarter of a city, a village, a ship, an estate, a station), its people, and 3 or 4 tensions between them that are about to break: debts, secrets, rivalries, a crime, a love affair. All your own: no names, characters or places from books, films, shows or games. Real historical places and periods are fine; famous real people are not characters. When the genre allows what our world does not (gods, magic, technology beyond ours), say what is possible here and what it costs.
 situation: one or two sentences in the third person. Who the player is (a role in this place, man or woman, and age), where they are right now and why, and what they want, owe or fear. They are caught up in at least one of the tensions.
 
 {"setting": "...", "situation": "..."}"""
@@ -165,12 +168,13 @@ $events
 Make the player character, id "player". Keep to the facts above: where things and people are, who holds what.
 - If the setting says who the player is or gives the player's situation, follow it exactly: who they are, where they start, what they are doing and why, using the matching places and people above. Otherwise give them a role that fits the setting.
 - A name, a description in the third person (who they are and what they look like, saying plainly man, woman, boy or girl and their age; the setting may already say), the role, a reason to be here today, and "at": where they start, one of the places people can stand in where at least one of the people above is right now, so the first scene has someone in it, never behind a locked door, and close to trouble.
+- powers, as for the people above: only when the setting or the world's laws give the player abilities, each with its limit or cost; otherwise leave it out.
 - 1 to 3 items they carry.
 - If this world has money and its people carry some (see their props), give the player money too, in "props" under the same property name and in the same currency (coins: 12).
 - knows: everyone the player already knows by name and face, with "as" (how: "my sister", "the clerk named in my orders"). Only this list counts as knowing: the game never names a person to the player until they know them. So a boss, a creditor or a relative the player has met goes here as well as in relations. Someone who has just arrived as a stranger knows nobody: an empty list.
 - Relations between the player and the world, if any (OWES {amount}, WORKS_FOR, RIVAL_OF ...). Reuse the free types already in use: $types. Not KNOWS: that is the knows list.
 
-{"player": {"name": "...", "description": "...", "role": "...", "reason": "...", "at": "place id", "props": {}},
+{"player": {"name": "...", "description": "...", "role": "...", "reason": "...", "at": "place id", "powers": "only if any", "props": {}},
  "items": [{"id": "...", "name": "...", "kind": "...", "description": "...", "props": {}}],
  "knows": [{"who": "character id", "as": "old friend"}],
  "relations": [{"from": "player", "type": "OWES", "to": "character id", "props": {"amount": 5}}]}"""

@@ -208,6 +208,7 @@ def check_places(target):
         art_style = str(world.get("art_style") or "").strip()
         if not art_style:
             raise Bad("world needs art_style: the look of every picture in the game")
+        laws = str(world.get("laws") or "").strip()
         by_id = {p["id"]: node(p, **{"in": p.get("in")}) for p in places}
         for p in places:
             if p.get("enclosed") is not None:
@@ -237,7 +238,8 @@ def check_places(target):
             if inside:
                 walled.append(f"route {a} - {b} ends at {inside}, which has rooms inside it; the route goes to the room you enter it by")
                 continue
-            crossed = walls(by_id, a, b)
+            way = str(r.get("way") or "").strip() if laws else ""
+            crossed = [] if way else walls(by_id, a, b)
             if len(crossed) > 1:
                 walled.append(
                     f"route {a} - {b} goes through the walls of {' and '.join(crossed)}; a route passes through one outer wall at most: "
@@ -248,6 +250,8 @@ def check_places(target):
                 continue
             pairs.add(frozenset((a, b)))
             route = {"minutes": max(1, int(r.get("minutes") or 1))}
+            if way:
+                route["way"] = way
             if r.get("door"):
                 route["door"] = str(r["door"])
             if yes(r.get("locked")):
@@ -275,6 +279,7 @@ def check_places(target):
             "slug": str(world.get("slug") or world["name"]),
             "description": str(world.get("description") or ""),
             "art_style": art_style,
+            **({"laws": laws} if laws else {}),
             "minute": (START_DAY - 1) * 1440 + hour * 60,
             "places": by_id,
             "routes": links,
@@ -285,13 +290,26 @@ def check_places(target):
     return check
 
 
+def with_powers(row, raw, w):
+    value = raw.get("powers") or (raw.get("props") or {}).get("powers")
+    text = "; ".join(str(v).strip() for v in value if str(v).strip()) if isinstance(value, list) else str(value or "").strip()
+    if re.fullmatch(r"(none|no powers?|only if (they have )?any|n/?a|-)\.?", text, re.I):
+        text = ""
+    row.pop("powers", None)
+    if text and not w.get("laws"):
+        dropped(f"powers of {row['id']}: a world without laws has none")
+    elif text:
+        row["powers"] = text
+    return row
+
+
 def check_people(w, npcs):
     def check(data):
         chars, groups, items = data["characters"], data.get("groups") or [], data.get("items") or []
         if len(chars) != npcs:
             raise Bad(f"{len(chars)} characters; make exactly {npcs}")
         unique([x["id"] for x in chars + groups + items], ids(w) | RESERVED, "character, group or item")
-        people = {c["id"]: node(c, at=c["at"]) for c in chars}
+        people = {c["id"]: with_powers(node(c, at=c["at"]), c, w) for c in chars}
         for c in people.values():
             if c["at"] not in w["standing"]:
                 raise Bad(f"{c['id']} is at {c['at']!r}, which is not a place people can stand in")
@@ -458,7 +476,7 @@ def check_player(w):
             raise Bad(f"nobody is at {p['at']}; start the player where someone is now: {', '.join(fits)}")
         items = data.get("items") or []
         unique([i["id"] for i in items], ids(w) | RESERVED, "item")
-        player = node({**p, "id": "player"}, at=p["at"], role=str(p.get("role") or ""), reason=str(p.get("reason") or ""))
+        player = with_powers(node({**p, "id": "player"}, at=p["at"], role=str(p.get("role") or ""), reason=str(p.get("reason") or "")), {**p, "id": "player"}, w)
         allowed = ids(w) | {"player"} | {i["id"] for i in items}
         relations = check_relations(data.get("relations") or [], allowed, set(w["characters"]))
         knows = {}
@@ -517,6 +535,8 @@ def write_places(db, w):
         "CREATE (:World {id: 'world', name: $name, description: $description, setting: $setting, art_style: $art_style, minute: $minute})",
         {k: w[k] for k in ("name", "description", "setting", "art_style", "minute")},
     )
+    if w.get("laws"):
+        db.execute("MATCH (w:World) SET w.laws = $laws", {"laws": w["laws"]})
     add_nodes(db, "Place", [strip(p, "in") for p in w["places"].values()])
     add_links(db, "IN", [{"a": p["id"], "b": p["in"]} for p in w["places"].values() if p["in"]])
     add_links(db, "LEADS_TO", w["routes"])
@@ -728,7 +748,7 @@ def self_lines(w, npc):
     groups = [g["id"] for g in w["groups"].values() if npc in g["members"]]
     ties = [r for r in w["relations"] if npc in (r["a"], r["b"])]
     return "\n".join([
-        f"{c['description']} Now at {c['at']}.",
+        f"{c['description']} Now at {c['at']}." + (f" Powers: {c['powers']}." if c.get("powers") else ""),
         f"Carries: {', '.join(held) or 'nothing'}. Member of: {', '.join(groups) or 'nothing'}.",
         f"Ties:\n{relation_lines(ties) or 'none'}",
     ])
@@ -833,7 +853,8 @@ def new_game(setting=None, situation=None, size="small", npc_count=4, progress=N
     step("Drawing the map")
     w.update(ask("1 places", fill(prompts.PLACES, setting=told, places=places, levels=prompts.LEVELS[size]), check_places(places), timings))
     game_id = free_id(w.pop("slug"))
-    world = f"{w['name']}. {w['description']}"
+    laws = f"\nLaws of this world: {w['laws']}" if w.get("laws") else ""
+    world = f"{w['name']}. {w['description']}{laws}"
     background, pending = ThreadPoolExecutor(max_workers=6), []
 
     def looks_job(label, prompt, chunk):
@@ -890,7 +911,7 @@ def new_game(setting=None, situation=None, size="small", npc_count=4, progress=N
             c = w["characters"][npc]
             mine = [e for e in w["events"].values() if npc in e["involved"]]
             prompt = fill(
-                prompts.MIND, setting=setting, day=day, time=time_of_day, past=PAST_DAYS, name=c["name"], id=npc, at=c["at"],
+                prompts.MIND, setting=setting + laws, day=day, time=time_of_day, past=PAST_DAYS, name=c["name"], id=npc, at=c["at"],
                 standing=", ".join(w["standing"]), player=player_lines(w, npc),
                 self=self_lines(w, npc), people=people_lines(w, skip=npc), involved=known_event_lines(w, npc, mine),
                 others=told_event_lines(w, [e for e in w["events"].values() if e not in mine]),
@@ -932,9 +953,10 @@ def report(game_id, timings):
     def rows(cypher, **params):
         return db.execute(cypher, params).data()
 
-    world = rows("MATCH (w:World) RETURN w.name AS name, w.description AS description, w.minute AS minute, w.art_style AS art_style")[0]
+    world = rows("MATCH (w:World) RETURN w.name AS name, w.description AS description, w.minute AS minute, w.art_style AS art_style, w.laws AS laws")[0]
     print(f"\n{world['name']}, {clock(world['minute'])}: {world['description']}")
     print(f"art style: {world['art_style']}")
+    print(f"laws: {world['laws'] or 'none, our physics'}")
     print(f"saved in {store.SAVES / game_id}, model {llm.describe()}")
 
     places = rows("MATCH (p:Place) OPTIONAL MATCH (p)-[:IN]->(up:Place) RETURN p.id AS id, p.kind AS kind, p.name AS name, p.looks AS looks, up.id AS up ORDER BY id")
@@ -949,23 +971,26 @@ def report(game_id, timings):
     tree(None, 1)
     routes = rows(
         "MATCH (a:Place)-[r:LEADS_TO]->(b:Place) RETURN a.id AS a, b.id AS b, r.minutes AS minutes, "
-        "r.door AS door, r.locked AS locked, r.key AS key ORDER BY a, b"
+        "r.door AS door, r.locked AS locked, r.key AS key, r.way AS way ORDER BY a, b"
     )
     print(f"\nMap ({len(routes)} routes)")
     for r in routes:
         door = f"  {r['door']}" if r["door"] else ""
         lock = f", locked, key {r['key'] or 'none'}" if r["locked"] else (f", key {r['key']}" if r["key"] else "")
-        print(f"  {r['a']} -- {r['b']}  {r['minutes']} min{door}{lock}")
+        way = f"  way: {r['way']}" if r["way"] else ""
+        print(f"  {r['a']} -- {r['b']}  {r['minutes']} min{door}{lock}{way}")
 
 
     people = rows(
         "MATCH (c:Character)-[:AT]->(p:Place) RETURN c.id AS id, c.name AS name, p.id AS at, c.description AS description, "
-        "c.looks AS looks, c.role AS role, c.reason AS reason, [(c)-[:HAS]->(i) | i.id] AS has, [(c)-[:MEMBER_OF]->(g) | g.id] AS groups ORDER BY id"
+        "c.looks AS looks, c.role AS role, c.reason AS reason, c.powers AS powers, [(c)-[:HAS]->(i) | i.id] AS has, [(c)-[:MEMBER_OF]->(g) | g.id] AS groups ORDER BY id"
     )
     print(f"\nPeople ({len(people)})")
     for c in people:
         print(f"  {c['id']} ({c['name']}) at {c['at']}, has {c['has'] or '-'}, in {c['groups'] or '-'}")
         print(f"    {c['description']}")
+        if c["powers"]:
+            print(f"    powers: {c['powers']}")
         print(f"    looks: {c['looks']}")
         if c["reason"]:
             print(f"    role: {c['role']}. reason: {c['reason']}")

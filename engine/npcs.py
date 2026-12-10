@@ -31,9 +31,9 @@ SENSES = """
 MATCH (me:Character {id: $id})-[:AT]->(here:Place)
 RETURN here {.id, .name, .looks} AS place,
   [p = (here)-[:IN*]->(up:Place) | up {.id, .name, .looks, depth: length(p)}] AS within,
-  [(c:Character)-[:AT]->(here) WHERE c <> me | c {.id, .name, .looks, .coins, holds: [(c)-[:HAS]->(i:Item) WHERE NOT coalesce(i.hidden, false) | i {.id, .name, .looks}]}] AS people,
+  [(c:Character)-[:AT]->(here) WHERE c <> me | c {.id, .name, .looks, .coins, .powers, holds: [(c)-[:HAS]->(i:Item) WHERE NOT coalesce(i.hidden, false) | i {.id, .name, .looks}]}] AS people,
   [(i:Item)-[:AT]->(here) WHERE NOT coalesce(i.hidden, false) | i {.id, .name, .looks, .coins}] AS items,
-  [(here)-[r:LEADS_TO]-(x:Place) | {id: x.id, name: x.name, minutes: r.minutes, door: r.door, locked: r.locked, key: r.key}] AS exits,
+  [(here)-[r:LEADS_TO]-(x:Place) | {id: x.id, name: x.name, minutes: r.minutes, door: r.door, locked: r.locked, key: r.key, way: r.way}] AS exits,
   me {.*, holds: [(me)-[:HAS]->(i:Item) | i {.id, .name}]} AS you
 """
 EVENT_TIES = """
@@ -43,8 +43,8 @@ RETURN p.name AS place, [(c:Character)-[r:INVOLVED_IN]->(e) WHERE r.role = 'did'
 POSITIONS = "MATCH (c:Character)-[:AT]->(p:Place) RETURN c.id AS id, c.name AS name, p.id AS place, p.name AS place_name"
 STATUS = "MATCH (c:Character {id: $id})-[:AT]->(p:Place) RETURN p.id AS at, p.name AS place, c {.*} AS props, [(c)-[:HAS]->(i:Item) | i.id] AS holds"
 PLACES = "MATCH (p:Place) RETURN p.id AS id, p.name AS name, p.kind AS kind ORDER BY id"
-ROUTES = "MATCH (a:Place)-[r:LEADS_TO]->(b:Place) RETURN a.id AS a, b.id AS b, r.minutes AS minutes, r.locked AS locked, r.key AS key ORDER BY a, b"
-WORLD = "MATCH (w:World) RETURN w.minute AS minute, w.meanwhile_at AS last, w.setting AS setting"
+ROUTES = "MATCH (a:Place)-[r:LEADS_TO]->(b:Place) RETURN a.id AS a, b.id AS b, r.minutes AS minutes, r.locked AS locked, r.key AS key, r.way AS way ORDER BY a, b"
+WORLD = "MATCH (w:World) RETURN w.minute AS minute, w.meanwhile_at AS last, w.setting + coalesce('\nLaws of this world: ' + w.laws, '') AS setting"
 ITEMS = (
     "MATCH (i:Item) OPTIONAL MATCH (i)-[:AT]->(p:Place) OPTIONAL MATCH (c:Character)-[:HAS]->(i) "
     "RETURN i.id AS id, i.name AS name, p.id AS at, c.id AS held_by, coalesce(i.hidden, false) AS hidden ORDER BY id"
@@ -249,18 +249,18 @@ STANCE = {
     "easy": (
         "\n\nHow you treat the player (this game is set to easy): lean agreeable and trusting toward them. Go along with what they say or ask "
         "most of the time, believe them unless it plainly clashes with what you know, help when you reasonably can, and warm to them quickly. "
-        "You stay yourself, nothing you do breaks the world's rules, and you keep the secrets that matter to you unless the player persuades you.",
+        "You stay yourself, nothing you do breaks the world's laws, and you keep the secrets that matter to you unless the player persuades you.",
         "\n\nThis game is set to easy: people here lean agreeable and trusting toward the player. They go along with what the player says or asks "
         "most of the time, believe the player, help when they reasonably can and warm to the player quickly, while staying themselves, keeping to "
-        "the world's rules and keeping the secrets that matter to them unless the player persuades them.",
+        "the world's laws and keeping the secrets that matter to them unless the player persuades them.",
     ),
     "hard": (
         "\n\nHow you treat the player (this game is set to hard): lean suspicious and self-interested toward them. Trust them slowly, want "
         "something in return, lie or hold back when it suits you, act against them when they stand in your way, and be quick to tell others what "
-        "they said or did. You stay yourself, and nothing you do breaks the world's rules.",
+        "they said or did. You stay yourself, and nothing you do breaks the world's laws.",
         "\n\nThis game is set to hard: people here lean suspicious and self-interested toward the player. They trust the player slowly, want "
         "something in return, lie or hold back when it suits them, act against the player when the player stands in their way, and are quick to "
-        "tell each other what the player said or did, while staying themselves and keeping to the world's rules.",
+        "tell each other what the player said or did, while staying themselves and keeping to the world's laws.",
     ),
 }
 

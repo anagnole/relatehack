@@ -20,14 +20,14 @@ PICTURE_TRIMS = ((5, 3, 4, 2), (4, 3, 3, 1), (4, 2, 2, 0), (3, 2, 1, 0), (3, 1, 
 
 SURROUNDINGS = """
 MATCH (w:World), (me:Player)-[:AT]->(here:Place)
-RETURN w.minute AS minute, w.setting AS setting, w.art_style AS art_style,
+RETURN w.minute AS minute, w.setting + coalesce('\nLaws of this world: ' + w.laws, '') AS setting, w.art_style AS art_style,
   me {.*, carries: [(me)-[:HAS]->(i:Item) | i {.*}],
     ties: [(me)-[r]-(x) WHERE NOT type(r) IN ['AT', 'HAS', 'INVOLVED_IN', 'VISITED'] | {type: type(r), with: x.id, outgoing: startNode(r) = me, props: properties(r)}]} AS player,
   here {.*} AS place,
   [p = (here)-[:IN*]->(up:Place) | up {.*, depth: length(p)}] AS within,
   [(c:Character)-[:AT]->(here) WHERE c <> me | c {.*, known: exists((me)-[:KNOWS]->(c)), carries: [(c)-[:HAS]->(i:Item) | i {.*}]}] AS people,
   [(i:Item)-[:AT]->(here) | i {.*}] AS items,
-  [(here)-[r:LEADS_TO]-(x:Place) | {id: x.id, name: x.name, minutes: r.minutes, door: r.door, locked: r.locked, key: r.key}] AS exits
+  [(here)-[r:LEADS_TO]-(x:Place) | {id: x.id, name: x.name, minutes: r.minutes, door: r.door, locked: r.locked, key: r.key, way: r.way}] AS exits
 """
 MAP = """
 MATCH (me:Player)-[:AT]->(here:Place)
@@ -45,8 +45,8 @@ ORDER BY minutes
 """
 NEARBY = """
 MATCH (me:Player)-[:AT]->(here:Place)-[r:LEADS_TO]-(p:Place)
-RETURN p.id AS id, p.name AS name, p.description AS description, r.minutes AS minutes, r.door AS door, r.locked AS locked,
-  [(c:Character)-[:AT]->(p) | c {.id, .name, .looks, known: exists((me)-[:KNOWS]->(c)), carries: [(c)-[:HAS]->(i:Item) WHERE NOT coalesce(i.hidden, false) | i.id]}] AS people,
+RETURN p.id AS id, p.name AS name, p.description AS description, r.minutes AS minutes, r.door AS door, r.locked AS locked, r.way AS way,
+  [(c:Character)-[:AT]->(p) | c {.id, .name, .looks, .powers, known: exists((me)-[:KNOWS]->(c)), carries: [(c)-[:HAS]->(i:Item) WHERE NOT coalesce(i.hidden, false) | i.id]}] AS people,
   [(i:Item)-[:AT]->(p) | i {.id, .name, .hidden}] AS items
 ORDER BY minutes
 """
@@ -58,7 +58,7 @@ MINDS = "MATCH (c:Character) WHERE c.id IN $ids RETURN c.id AS id, c.name AS nam
 LEVELS = ("easy", "normal", "hard")
 DIFFICULTY = {
     "easy": """
-- This game is played on easy. Lean toward yes: a plan that could plausibly work does, a risky try usually comes off, and a setback is small. Extras you play are friendly and willing, believe the player unless something plainly contradicts them, and help when asked. Add a place the player heads for whenever it could plausibly exist in this setting. The world's rules still hold on easy: no move without a route, no locked door opened without its key or a tool, time passes as it must, and nothing appears from nowhere.""",
+- This game is played on easy. Lean toward yes: a plan that could plausibly work does, a risky try usually comes off, and a setback is small. Extras you play are friendly and willing, believe the player unless something plainly contradicts them, and help when asked. Add a place the player heads for whenever it could plausibly exist in this setting. This world's laws still hold on easy: no power, device or spell it has not given, no move without a route, no locked door opened without its key or a tool, time passes as it must, and nothing appears from nowhere.""",
     "hard": """
 - This game is played on hard. Be strict: a plan works only if it truly would, here and now, with what the player has and knows; a risky try often fails or costs something (a wound, a lost item, coins, being seen), and consequences last. Extras you play are wary and busy and look after themselves: they help only for a reason or a price, and doubt what they are told. Add a place the player heads for only when it would certainly exist in this setting.""",
 }
@@ -75,7 +75,7 @@ $schema
 How to resolve the action:
 - Everything about the player's surroundings is given below: their place, who and what is one exit away, and every other place people can stand in with its walking minutes from here by the shortest route (null: the player cannot get there; locked_door, when given, is the locked door in the way, which the player can walk up to but not through without its key; no locked_door means there is no route at all). The player's ties (who they know, owe, work for, where they live) are in player.ties. For a move, or an action in a place one exit away, you need not look anything up: the narration sees the new place afterwards. If you need more (someone further off, who owns what, what lies in a place you act on further away), look it up: reply with only {"query": "one read-only Cypher statement"} and the next message gives you the rows. Ask one query per reply, only when you need it. Never guess an id.
 - What is one exit away is for your judgement only. The player sees into a neighbouring place only when their action lets them (through an open way, a window, a door they open) and hears only what is loud enough to carry. outcome tells only what the player does, sees and hears: people elsewhere appear in it only as far as the player perceives them (a voice through the door, a face at the window), never what they are doing out of the player's sight. The story is written from outcome alone.
-- Decide what is possible in this setting, for this character, here and now. Nobody flies, opens a locked box or a locked door without a key or a tool, or reaches a place on the map that has no route. If the action is impossible or makes no sense, set possible to false, give no edits, and say why in outcome.
+- Decide what is possible in this world, for this character, here and now. The world's own laws decide it: the setting (and the laws of this world, when given) says what exists and what can be done, whether that is the plain physics of our world, magic, technology far beyond ours or the powers of gods. Hold every world to its own laws as firmly as ours holds to physics. A power works as the world says, for whoever has it (their powers, with its limits), within its limits and at its cost; nobody gains a power, a device or a spell the world has not given them. Where the world says nothing, it works like ours: nobody flies, opens a locked box or a locked door without a key or a tool, or reaches a place on the map that has no route. A way of travel the laws allow (a god's flight, a portal, a ship's jump, a power that carries someone from place to place) counts as a route: link LEADS_TO from here to there with the minutes it takes and way, how one travels it and who can ("the god's flight; gods only"), so the map stays true; a route with a way is for those it names, not for walking. If the action is impossible under these laws or makes no sense, set possible to false, give no edits, and say why in outcome.
 - The map is not the whole world. When the player heads for a place that is not on it but that the setting clearly implies (the harbour of a port town, the baker's in a market town, the upstairs rooms of an inn), add it rather than refuse: create the Place with id, name, description, looks, kind, and enclosed: true when it has walls; link it IN the place it belongs to; link LEADS_TO from the place it would really open off, with minutes that fit the walking times already on the map (and door if it has one); then move the player there. Never contradict the map: if a place of that kind is already on it, use that one, and never join places the map keeps apart with a shortcut.
 - Do what the player typed and no more. Move the player only where their words take them. The player does not know where anyone is: if someone they speak to or act on in person is not here, set possible to false and say they are not here; never walk the player to them. Reaching someone at a distance is different (see below).
 - Ordinary trade at the usual price with someone whose trade it is (ale or a bed from the innkeeper, a loaf from the baker) simply happens: resolve all of it, goods and coins. What needs someone's goodwill (a favour, a loan, credit, an odd deal, a secret) waits for their answer: resolve only the asking, and they answer after you. That holds only for people with minds of their own; extras and anyone else without a mind you play, and you decide their goodwill yourself.
