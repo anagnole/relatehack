@@ -125,10 +125,81 @@ def games(player=""):
     for g in found:
         if not g["from"] and g["turns"]:
             g["from"] = fresh.get(g["name"])
+    mine = lists()
+    gone = set(family(mine["hidden"], {g["id"]: g["from"] for g in found}))
+    found = [g for g in found if g["id"] not in gone]
+    for g in found:
+        g["deletable"] = not PUBLIC or (g["id"] not in TEMPLATES and g["id"].startswith(prefix(player)))
+        g["kept"] = g["id"] in TEMPLATES
+        g["movable"] = not PUBLIC
+        g["top"] = mine["top"].index(g["id"]) if g["id"] in mine["top"] else None
         if not g["from"] and not g["turns"]:
             g["cover"] = image.cover(g["id"], image.cover_prompt(g["name"], g.get("description") or g.get("setting") or "", g.get("art_style") or ""))
         g.pop("art_style", None)
     return found
+
+
+LISTS = threading.Lock()
+
+
+def lists(change=None):
+    path = store.SAVES / "worlds.json"
+    with LISTS:
+        data = json.loads(path.read_text()) if path.exists() else {}
+        data = {"hidden": list(data.get("hidden", [])), "top": list(data.get("top", []))}
+        if change:
+            change(data)
+            path.write_text(json.dumps(data, indent=1) + "\n")
+        return data
+
+
+def lift(game_id):
+    if PUBLIC or not (store.SAVES / game_id / "world.rl").exists():
+        raise FileNotFoundError(f"no world {game_id} to move")
+    return lists(lambda data: data.update(top=[game_id] + [other for other in data["top"] if other != game_id]))
+
+
+def family(roots, parents):
+    members = list(roots)
+    while more := sorted(child for child, parent in parents.items() if parent in members and child not in members):
+        members += more
+    return members
+
+
+def remove(game_id, player=""):
+    listing = games(player)
+    world = next((g for g in listing if g["id"] == game_id), None)
+    if not world or not world["deletable"]:
+        raise FileNotFoundError(f"no world {game_id} to delete")
+    parents = {g["id"]: g["from"] for g in listing} | {path.parent.name: path.read_text().strip() for path in store.SAVES.glob("*/from")}
+    members = family({game_id}, parents)
+    if any((store.SAVES / m / "building").exists() for m in members):
+        raise ValueError("that world is still being built")
+    if world["kept"] and not PUBLIC:
+        lists(lambda data: data.update(hidden=data["hidden"] + [game_id] * (game_id not in data["hidden"])))
+        return {"hidden": game_id, "games": members[1:]}
+    for member in members:
+        on(member, free, member)
+    trash = store.SAVES / ".trash" / time.strftime("%Y-%m-%d_%H%M%S")
+    for member in members:
+        on(member, bury, member, trash)
+    return {"trashed": members, "to": str(trash.relative_to(store.SAVES.parent))}
+
+
+def free(game_id):
+    narrator.wait(game_id)
+    try:
+        store.open_game(game_id, read_only=True)
+    except Exception as e:
+        raise ValueError(f"{game_id} is open somewhere else right now, so it was left alone ({e})") from e
+    finally:
+        store.close_game(game_id)
+
+
+def bury(game_id, trash):
+    narrator.wait(game_id)
+    trash.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(store.SAVES / game_id), str(trash / game_id))
 
 
 def copy_game(source, player=""):
@@ -330,6 +401,10 @@ def route(method, parts, query, body, player=""):
         return None, start_build, (body, player)
     if method == "GET" and len(parts) == 2 and parts[0] == "worlds":
         return None, building, (parts[1], player)
+    if len(parts) == 3 and parts[0] == "games" and method == "POST" and parts[2] == "delete":
+        return None, remove, (parts[1], player)
+    if len(parts) == 3 and parts[0] == "games" and method == "POST" and parts[2] == "top":
+        return None, lift, (parts[1],)
     if len(parts) == 3 and parts[0] == "games" and method == "GET" and parts[2] == "cover":
         return None, image.cover, (check(parts[1], player, shared=True),)
     if len(parts) == 3 and parts[0] == "games":

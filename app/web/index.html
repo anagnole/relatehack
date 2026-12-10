@@ -79,7 +79,7 @@
   .pagehead .saved { margin-bottom: 8px; }
   a.button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
   a.button:hover { color: var(--page); }
-  .cards { max-width: 1680px; margin: 0 auto; padding: 24px 20px 48px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 24px; align-items: start; }
+  .cards { max-width: 1680px; margin: 0 auto; padding: 24px 20px 48px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 24px; align-items: stretch; }
   .card-world { display: flex; flex-direction: column; background: var(--panel); border: 2px solid var(--border); box-shadow: 6px 6px 0 var(--strip); }
   .cover { position: relative; aspect-ratio: 2 / 1; overflow: hidden; background: linear-gradient(var(--wall) 0 64%, var(--floor) 64%); border-bottom: 2px solid var(--border); }
   .cover img { width: 100%; height: 100%; object-fit: cover; display: block; animation: appear 0.6s ease-out; }
@@ -90,6 +90,40 @@
   .card-body p { margin: 0; }
   .card-body .setting { color: var(--accent); font-size: 15px; }
   .card-body .about { font-size: 16px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .card-world .card-body { position: relative; flex: 1; }
+  .card-world .setting { height: 1.45em; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-world .lore-box { position: relative; flex: 0 0 calc(3 * 1.45 * 16px); }
+  .card-world .lore-box .about { position: absolute; inset: 0 0 auto; height: calc(3 * 1.45em); cursor: pointer; }
+  .card-world .lore-box .about.full { z-index: 5; height: auto; max-height: 260px; overflow-y: auto; display: block; margin: -10px; padding: 10px; background: var(--panel); border: 2px solid var(--accent); box-shadow: 4px 4px 0 var(--strip); }
+  .card-world .facts { flex-wrap: nowrap; overflow: hidden; height: 27px; }
+  .card-world .facts li { white-space: nowrap; }
+  .card-world .start { height: 46px; flex: 0 0 auto; }
+  .card-world .games { flex: 0 0 214px; height: 214px; overflow-y: auto; scrollbar-width: thin; }
+  .card-world .games .none { color: var(--soft); font-size: 14px; }
+  .card-world.plain .games { flex: 1 1 auto; height: auto; max-height: none; }
+  .card-world .game { flex: 0 0 46px; }
+  .card-world .game .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dots { position: absolute; top: 8px; right: 8px; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 4px; width: 44px; height: 36px; padding: 0; background: rgba(18, 12, 26, 0.8); border: 2px solid var(--border); cursor: pointer; }
+  .dots i { width: 5px; height: 5px; background: var(--text); }
+  .dots:hover, .dots[aria-expanded="true"] { border-color: var(--accent); }
+  .dots:hover i, .dots[aria-expanded="true"] i { background: var(--accent); }
+  .card-menu { position: absolute; top: 50px; right: 8px; z-index: 4; min-width: 180px; padding: 4px; background: var(--panel); border: 2px solid var(--border); box-shadow: 4px 4px 0 var(--strip); }
+  .card-menu[hidden] { display: none; }
+  .card-menu button { display: block; width: 100%; min-height: 40px; padding: 6px 12px; text-align: left; background: none; border: 0; color: var(--alarm); font: 600 17px var(--font); letter-spacing: 0.04em; cursor: pointer; }
+  .card-menu button:hover, .card-menu button:focus-visible { background: var(--strip); }
+  .card-menu button.lift { color: var(--text); }
+  .confirm { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgba(18, 12, 26, 0.8); }
+  .confirm .box { width: min(480px, 100%); padding: 22px 24px 20px; background: var(--panel); border: 2px solid var(--border); box-shadow: 6px 6px 0 var(--strip); }
+  .confirm h2 { margin: 0 0 10px; font: 600 26px/1.2 var(--font); }
+  .confirm p { margin: 0 0 10px; color: var(--soft); line-height: 1.45; }
+  .confirm p b { color: var(--text); font-weight: 600; }
+  .confirm .error { color: var(--alarm); }
+  .confirm .row { display: flex; justify-content: flex-end; gap: 12px; margin-top: 18px; }
+  .confirm .row button { min-height: 44px; padding: 6px 18px; font: 600 19px var(--font); letter-spacing: 0.04em; cursor: pointer; }
+  .confirm .cancel { background: none; border: 2px solid var(--border); color: var(--text); }
+  .confirm .cancel:hover { border-color: var(--soft); }
+  .confirm .danger { background: var(--alarm); border: 2px solid var(--strip); color: var(--strip); box-shadow: 3px 3px 0 var(--strip); }
+  .confirm .danger:disabled { opacity: 0.6; cursor: default; }
   .facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
   .facts li { padding: 5px 8px; border: 2px solid var(--border); color: var(--soft); font: 600 13px/1 var(--font); }
   .card-body .start { font-size: 20px; }
@@ -818,7 +852,7 @@ function drawArt() {
 }
 
 function gamesList(games, title, named) {
-  if (!games.length) return null;
+  if (!games.length) return named ? null : el("div", { class: "games" }, el("h3", {}, title), el("p", { class: "none" }, "None yet. Start one above."));
   const sorted = [...games].sort((a, b) => (b.played_at || 0) - (a.played_at || 0));
   const row = g => el("a", { class: "game", href: "#" + g.id, title: g.id },
     el("span", { class: "thumb", style: g.scene ? `background-image: url("${image(g.id, g.scene)}")` : "" }),
@@ -845,11 +879,63 @@ function worldCard(world, games) {
     world.cover?.file ? el("img", { src: image(world.id, world.cover.file), alt: "" }) : null,
     world.cover?.status === "pending" ? el("span", { class: "painting" }, "painting the cover…") : null,
     el("h2", {}, world.name));
-  const setting = world.setting && world.setting !== world.description ? el("p", { class: "setting" }, capital(world.setting)) : null;
+  const shown = world.setting && world.setting !== world.description ? capital(world.setting) : "";
+  const setting = el("p", { class: "setting", title: shown }, shown);
+  const about = el("p", { class: "about", title: world.description || "" }, world.description || "");
+  about.onclick = () => about.classList.toggle("full");
+  if (world.deletable || (world.movable && !world.first)) cover.append(...worldMenu(world, games));
   return el("article", { class: "card-world" }, cover, el("div", { class: "card-body" }, setting,
-    el("p", { class: "about", title: world.description || "" }, world.description || ""),
+    el("div", { class: "lore-box" }, about),
     el("ul", { class: "facts" }, el("li", {}, plural(world.places, "place")), el("li", {}, plural(world.people, "character")), el("li", {}, `starts ${world.time}`)),
     start, gamesList(games, "Games in progress")));
+}
+
+function worldMenu(world, games) {
+  const dots = el("button", { class: "dots", type: "button", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": `More for ${world.name}` }, el("i"), el("i"), el("i"));
+  const lift = world.movable && !world.first ? el("button", { class: "lift", type: "button", role: "menuitem" }, "Move to top") : null;
+  const drop = world.deletable ? el("button", { type: "button", role: "menuitem" }, "Delete…") : null;
+  const menu = el("div", { class: "card-menu", role: "menu", hidden: "" }, lift, drop);
+  const show = open => { menu.hidden = !open; dots.setAttribute("aria-expanded", open); };
+  dots.onclick = event => { event.stopPropagation(); const open = menu.hidden; closeMenus(); show(open); if (open) (lift || drop).focus(); };
+  if (lift) lift.onclick = async () => {
+    lift.disabled = true;
+    try { await api(`/games/${world.id}/top`, {}); showLoad(); }
+    catch (e) { lift.disabled = false; lift.textContent = `Could not move: ${e.message}`; }
+  };
+  if (drop) drop.onclick = () => { show(false); confirmDelete(world, games); };
+  menu.onkeydown = event => { if (event.key === "Escape") { show(false); dots.focus(); } };
+  return [dots, menu];
+}
+function closeMenus() {
+  document.querySelectorAll(".card-menu").forEach(m => { m.hidden = true; m.previousElementSibling?.setAttribute("aria-expanded", "false"); });
+}
+document.addEventListener("click", event => { if (!event.target.closest(".card-menu, .dots")) closeMenus(); });
+
+function confirmDelete(world, games) {
+  const n = games.length, them = n ? ` and ${plural(n, "game")} in progress` : "";
+  const text = world.kept
+    ? [el("p", {}, el("b", {}, world.name), them, ` will be taken off this list. ${world.name} came with the game, so its files stay where they are.`),
+       el("p", {}, `To bring ${n ? "them" : "it"} back, remove `, el("b", {}, world.id), " from the hidden list in saves/worlds.json.")]
+    : [el("p", {}, el("b", {}, world.name), them, " will be deleted."),
+       el("p", {}, "They are moved to saves/.trash, so they can still be put back by hand.")];
+  const cancel = el("button", { class: "cancel", type: "button" }, "Cancel");
+  const go = el("button", { class: "danger", type: "button" }, world.kept ? "Remove" : "Delete");
+  const note = el("p", { class: "error", hidden: "" });
+  const box = el("div", { class: "confirm", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "confirm-title" },
+    el("div", { class: "box" }, el("h2", { id: "confirm-title" }, `Delete ${world.name}?`), ...text, note, el("div", { class: "row" }, cancel, go)));
+  const close = () => { box.remove(); document.removeEventListener("keydown", keys); };
+  const keys = event => { if (event.key === "Escape") close(); };
+  cancel.onclick = close;
+  box.onclick = event => { if (event.target === box) close(); };
+  go.onclick = async () => {
+    go.disabled = cancel.disabled = true;
+    go.textContent = world.kept ? "Removing…" : "Deleting…";
+    try { await api(`/games/${world.id}/delete`, {}); close(); showLoad(); }
+    catch (e) { note.hidden = false; note.textContent = `Could not delete: ${e.message}`; go.disabled = cancel.disabled = false; go.textContent = world.kept ? "Remove" : "Delete"; }
+  };
+  document.addEventListener("keydown", keys);
+  document.body.append(box);
+  cancel.focus();
 }
 
 let coverWatch = 0;
@@ -879,11 +965,13 @@ async function showLoad() {
   const worlds = games.filter(g => !g.from && !g.turns);
   const progress = world => games.filter(g => g.from === world.id);
   const recent = world => Math.max(0, ...progress(world).map(g => g.played_at || 0));
-  worlds.sort((a, b) => recent(b) - recent(a) || a.name.localeCompare(b.name));
+  const pinned = w => w.top ?? Infinity;
+  worlds.sort((a, b) => pinned(a) - pinned(b) || recent(b) - recent(a) || a.name.localeCompare(b.name));
+  if (worlds.length) worlds[0].first = true;
   const orphans = games.filter(g => !g.from && g.turns);
   if (!worlds.length && !orphans.length) return list.replaceChildren(el("p", { class: "empty" }, "No worlds yet. ", el("a", { href: "#/new" }, "Build one"), "."));
   list.replaceChildren(...worlds.map(w => worldCard(w, progress(w))),
-    orphans.length ? el("article", { class: "card-world plain" }, el("h2", {}, "Other games in progress"), el("div", { class: "card-body" }, gamesList(orphans, "Their worlds are not on this list", true))) : null);
+    ...(orphans.length ? [el("article", { class: "card-world plain" }, el("h2", {}, "Other games in progress"), el("div", { class: "card-body" }, gamesList(orphans, "Their worlds are not on this list", true)))] : []));
   watchCovers(worlds.filter(w => w.cover?.status === "pending").map(w => w.id));
 }
 

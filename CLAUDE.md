@@ -63,6 +63,17 @@ The demo world is `saves/flame_of_olympus` (built by relatehack-bd's `engine/oly
     - Ichnos's power on Hebe gave the Hebe, Hermes, Ares vision, and the link opened Hebe's mind with "It began with Ares (its own) and reached Hebe in 2 steps";
   - no page errors and no sideways scroll.
 
+## Load worlds: delete, hide and order (10 Dec, Leonidas via the supervisor; app only)
+
+- **Cards are all the same height.** One line of setting and 3 lines of description, both cut with an ellipsis; a tap or click shows the whole description over the card. The cover is 2:1. The facts row, the Start button and a 214 px games area are fixed, showing 3 games and then "N more"; the area scrolls once they are all opened. Checked at 1440x900 (every card 676 px, rows lined up) and on an iPhone 14 (every card 629 px).
+- **A ⋯ menu** sits on each card's cover. It offers "Move to top" (local mode only, and not on the first card) and "Delete…". Delete asks in an in-app box, never a browser dialog, that names the world and how many games in progress go with it.
+  - A world someone built: the world, every game copied from it (copies of copies too) and every played save of the same name are moved to `saves/.trash/<date_time>/`, to put back by hand.
+  - A template (`TEMPLATES`): its tracked files stay. The id goes on the hidden list, and the list leaves it and all its games out.
+  - Refused while any of those saves is building (the `building` marker) or open in another process ("storage locked"). Each one is checked on its own game thread after `narrator.wait` before anything moves.
+  - PUBLIC mode: a player gets Delete only for their own worlds and no menu on templates. Anything else is a 404.
+- **The local list file** is `saves/worlds.json`, `{hidden: [ids], top: [ids]}`, ignored by git like the rest of `saves/`. `top` sets the order first, and the rest keeps the old order (most recently played, then name). Routes: `POST /api/games/<id>/delete` and `POST /api/games/<id>/top`. `GET /api/games` adds `deletable`, `kept`, `movable` and `top` to each save.
+- **Applied once on Leonidas's saves** (10 Dec, by hand, without opening any save): hidden `sample` (Brackenford), `gull_cove` and `mg_gull` (an unplayed test copy named Gull Cove that held 4 played games), 45 saves in all. `sazliburun` and `sazliburun_1` moved to `saves/.trash/`. Top: flame_of_olympus, eve_of_the_ides, neo_arcis. The running server needs a restart to read `worlds.json`.
+
 ## Public demo (8 Dec, Leonidas via the supervisor; built by relatehack-fc)
 
 The plan is to deploy on Railway from the GitHub repo using the `Dockerfile`, with one volume mounted at `/data` and a deploy on every push. Vercel was ruled out because:

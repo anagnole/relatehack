@@ -17,3 +17,4 @@ Memory here is linked from `~/.claude/projects/-Users-anagnole-Projects-relateha
 
 **Why:** two people drive Claude in this folder and the user runs many sessions at once.
 **How to apply:** check `CLAUDE.md` for the latest decisions before acting. See [[feedback_keep_memory_current]]. Demo pieces for the video (10 Dec: intro scroll, painted Olympus map from map.json, NPC 'why?' chips and the vision trace link) are in CLAUDE.md "Demo pieces for the video".
+Load worlds has a ⋯ menu (Move to top, Delete: built worlds to saves/.trash, templates hidden) and equal-height cards, with the hidden and top lists in the gitignored saves/worlds.json (10 Dec); see CLAUDE.md "Load worlds: delete, hide and order".
