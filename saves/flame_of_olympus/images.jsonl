@@ -1,1 +1,3 @@
 {"turn": 0, "model": "fal-ai/flux/schnell", "source": "cover", "file": "cover.jpg", "seconds": 3.1, "cost": 0.003, "width": 1344, "height": 672, "at": "2026-12-10 17:29:27"}
+{"turn": 0, "model": "fal-ai/krea-2/turbo", "source": "portrait", "file": "portrait.jpg", "width": 1024, "height": 1024, "cost": 0.016, "at": "2026-12-10 20:00:00"}
+{"turn": 0, "model": "fal-ai/krea-2/turbo", "source": "cover", "file": "cover.jpg", "width": 2048, "height": 1024, "cost": 0.024, "at": "2026-12-10 20:00:00"}

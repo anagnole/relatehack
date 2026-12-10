@@ -750,6 +750,7 @@ def memory_lines(memories, first=None):
     return "\n".join(lines) or "nothing"
 
 
+TALK = "My talk with "
 SURE = ((0.9, "certain"), (0.7, "fairly sure"), (0.5, "unsure"), (0.0, "doubtful"))
 HOW = {"saw": "saw it", "heard": "heard it", "own": "own reckoning"}
 
@@ -760,7 +761,7 @@ def sure_word(confidence):
     return next(word for floor, word in SURE if confidence >= floor)
 
 
-def cited(game_id, shown, because, minute=None):
+def cited(game_id, shown, because, minute=None, said=""):
     """The memories a reaction says it rests on, by their numbers in its prompt, as the app shows them: never text the
     NPC wrote, only what its mind holds, with who told it, when and how sure it is."""
     world, out = store.store(game_id), []
@@ -771,6 +772,8 @@ def cited(game_id, shown, because, minute=None):
         m = shown[n - 1]
         if minute is not None and m["at"] >= minute:
             continue
+        if m["text"].startswith(TALK):
+            m = plain_telling(m, shown, said, {x["memory"] for x in out})
         teller = None
         if m.get("told_by") == "player":
             teller = "you"
@@ -782,6 +785,13 @@ def cited(game_id, shown, because, minute=None):
             "confidence": m.get("confidence"), "sure": sure_word(m.get("confidence")), "at": m["at"], "time": clock(m["at"]),
         })
     return out
+
+
+def plain_telling(talk, shown, said, taken):
+    heard = set(re.findall(r"[a-z]{4,}", str(said).lower()))
+    same = [m for m in shown if m.get("told_by") == talk.get("told_by") and m["at"] == talk["at"]
+            and not m["text"].startswith(TALK) and m.get("memory") not in taken]
+    return max(same, key=lambda m: len(heard & set(re.findall(r"[a-z]{4,}", m["text"].lower()))), default=talk)
 
 
 def short(text, limit=240):
@@ -1053,7 +1063,7 @@ def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=
         system += glossary(language, user)
         answer = think(owner, game_id, npc, [{"role": "system", "content": system}, {"role": "user", "content": user}], trace)
         world = owner.call(store.apply_edits, game_id, listed(answer.get("world")), changed)
-        because = owner.call(cited, game_id, c["about"] + c["recent"], answer.get("because"), minute)
+        because = owner.call(cited, game_id, c["about"] + c["recent"], answer.get("because"), minute, f"{answer.get('says') or ''} {answer.get('does') or ''}")
         owner.call(
             remember, game_id, npc, str(answer.get("does") or "").strip(), spoken(answer.get("says")),
             answer.get("to") if isinstance(answer.get("to"), str) else None, minute,
@@ -1203,7 +1213,7 @@ def settle(game_id, m, scene, minute, changed=None):
             remember(game_id, x, "", mine, other, minute)
     if any(x["says"] for x in lines):
         for x, other in ((a, b), (b, a)):
-            hear(game_id, x, other, f"My talk with {names[other]}:\n{told}", about, minute)
+            hear(game_id, x, other, f"{TALK}{names[other]}:\n{told}", about, minute)
     for speaker, other in ((a, b), (b, a)):
         said = [x for x in lines if x["who"] == speaker and str(x.get("says") or "").strip()]
         if not said:
@@ -1501,7 +1511,7 @@ def meanwhile_steps(game_id, w, last, marks, reacted, owner=None, difficulty="no
                 }
                 for m, s in witnessed
             ] + [
-                {"place": a["place"], "minute": m["minute"], "time": now(m["minute"]), "lines": [{k: a[k] for k in ("id", "name", "label", "says", "to", "does", "named")}]}
+                {"place": a["place"], "minute": m["minute"], "time": now(m["minute"]), "lines": [{k: a[k] for k in ("id", "name", "label", "says", "to", "does", "named", "because") if k in a}]}
                 for m, a in zip(approaches, spoken) if a
             ]
             entry.update(

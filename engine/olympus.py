@@ -7,6 +7,7 @@ GAME = "flame_of_olympus"
 DAY = 9 * 1440
 NOW = DAY + 6 * 60 + 30
 THEFT, CRY, RUMOUR, TOLD_ZEUS, TOLD_HESTIA, OATH, TOLD_HEBE = (DAY + m for m in (120, 180, 210, 270, 300, 330, 360))
+ERRAND = NOW - 5
 LONG_AGO = -5 * 365 * 1440
 
 LAWS = (
@@ -34,7 +35,7 @@ WORLD = {
     "id": "world", "name": "The Flame of Olympus", "minute": NOW, "laws": LAWS, "intro": INTRO,
     "setting": "Mount Olympus in the age of myth: the summit of the gods above the clouds, and Dion, the mortal town at the mountain's foot.",
     "description": "The summit of the gods on the morning the Flame of Olympus went missing.",
-    "art_style": "painterly Greek myth illustration, marble white, gold leaf and sky blue palette, soft glazed brushwork",
+    "art_style": "flat 1930s lithograph travel poster, a few flat colours only: deep plum, gold, terracotta and marble white, hard clean edges, simplified bold shapes, grainy printed paper texture, no lettering",
 }
 
 
@@ -99,7 +100,7 @@ PEOPLE = [
      "description": "God of war, who despises Ichnos and calls him the half-breed.",
      "powers": "strength of ten men and wounds that close within the hour; can stir rage in anyone who meets his eyes, but only while he is angry himself",
      "looks": "Huge man who looks about thirty-five, bronze-dark skin, close black curls and a short black beard, a scar along the jaw, bronze cuirass over a blood-red tunic, both palms wrapped in strips of red linen."},
-    {"id": "hermes", "name": "Hermes", "at": "hermes_ledge",
+    {"id": "hermes", "name": "Hermes", "at": "cloud_stables",
      "description": "Messenger of the gods and the fastest mouth on Olympus.",
      "powers": "flies on his winged sandals, anywhere on the summit in a minute and down to Dion in a quarter of an hour; without both sandals he only walks; news burns in his mouth until he has told it",
      "looks": "Slim man who looks about twenty-five, beardless, a quick grin, sandy curls under a wide-brimmed traveller's hat, a short grey cloak pinned at the shoulder, gold sandals with small white wings at the heels."},
@@ -198,7 +199,7 @@ MINDS = {
         "routines": [routine("sleeps in his lookout", "tower_top", "23:00", "05:00"), routine("drills with spear and sword", "armoury", "05:00", "12:00"),
                      routine("stalks the agora", "agora", "12:00", "19:00"), routine("drinks at the sunset feast", "hearth_hall", "19:00", "23:00")],
         "goals": [("Keep the Flame hidden in my armoury until the sun has set and the others are mortal.", "until sunset"),
-                  ("Find the half-breed this morning and drag him before Zeus in chains.", "this morning"),
+                  ("As soon as Hermes brings word of what the half-breed is up to, go to the cloud stables, seize him without letting his skin touch mine, and drag him in chains before Zeus.", "this morning"),
                   ("Make sure Zeus names Ichnos the thief at the sunset feast.", "at sunset"),
                   ("When the others are old and mortal, take the throne.", "tonight")],
         "memories": [
@@ -209,7 +210,9 @@ MINDS = {
             memory("Hestia's cry went up in the third hour, just as I knew it would.", CRY, ["flame_gone", "hestia"], 5, "heard"),
             memory("I told Hermes I saw Ichnos creep out of the Hall of the Hearth with the Flame in a bronze lantern. By dawn the whole mountain will be saying it.", RUMOUR, ["hermes", "player", "flame"], 8),
             memory("At first light Zeus swore by the Styx in the agora that whoever is named the thief at the sunset feast goes down into Tartarus. Good.", OATH, ["zeus_oath", "zeus"], 8, "saw"),
+            memory("At dawn I told Hermes to bring me word of anything the half-breed does.", ERRAND, ["hermes", "player"], 6),
         ],
+        "where": [("flame", "armoury", THEFT)],
     },
     "hermes": {
         "personality": "Vain, charming and the fastest mouth on Olympus: cannot keep news to himself and passes on everything he hears, embroidered, to anyone who will listen; not cruel, only careless; believes whoever spoke to him last; wants to be the one who knows first.",
@@ -222,7 +225,8 @@ MINDS = {
                      routine("tells the day's news at the sunset feast", "hearth_hall", "19:00", "23:00"), routine("sleeps on his ledge", "hermes_ledge", "23:00", "05:00")],
         "goals": [("Be the one who finds where Ichnos hid the Flame, and announce it in the agora.", "today"),
                   ("Fly down to Dion and see whether the mortals have heard.", "this morning"),
-                  ("Hear every bit of news on the mountain before anyone else.", "every day")],
+                  ("Hear every bit of news on the mountain before anyone else.", "every day"),
+                  ("Carry Ares word of anything the half-breed does, the moment it happens: he asked me first.", "today")],
         "memories": [
             memory("Years ago Ichnos asked me to carry word to his mother in Dion. I laughed and flew off, and never took it.", LONG_AGO, ["player"], 4),
             memory("Hestia's cry woke me in the third hour of the night: the Flame was gone from her hearth.", CRY, ["flame_gone", "hestia", "flame"], 8, "heard"),
@@ -231,6 +235,8 @@ MINDS = {
             memory("I told Hestia that Ichnos stole her Flame. She only shook her head.", TOLD_HESTIA, ["hestia", "player", "flame"], 5),
             memory("At first light Zeus swore by the Styx that whoever is named the thief at the sunset feast will be cast into Tartarus.", OATH, ["zeus_oath", "zeus"], 8, "saw"),
             memory("I told Hebe that Ichnos stole the Flame. She went white and ran off toward the cloud stables.", TOLD_HEBE, ["hebe", "player", "flame", "cloud_stables"], 6),
+            memory("At dawn Ares took me aside: bring him word of anything the half-breed does, before anyone else hears it. He said he would remember the favour.", ERRAND, ["ares", "player"], 7, "told", "ares", 0.6),
+            memory("I followed Hebe down to the cloud stables to see the half-breed's face when he hears what they are saying about him.", ERRAND, ["hebe", "player", "cloud_stables"], 4),
         ],
     },
     "hestia": {
@@ -262,7 +268,7 @@ MINDS = {
         "routines": [routine("holds court from his throne", "agora", "06:00", "19:00"), routine("presides over the sunset feast", "hearth_hall", "19:00", "23:00"),
                      routine("sleeps in his chambers off the hall", "hearth_hall", "23:00", "06:00")],
         "goals": [("At the sunset feast, name the thief and cast him into Tartarus, as I swore.", "at sunset"),
-                  ("Have the Flame searched for before the light goes.", "today"), ("Hide how fast I am greying.", "today")],
+                  ("Have the Flame searched for before the light goes: send Hermes and Ares to search, and wait on my throne in the agora for their report. The king of the gods does not go poking in cupboards.", "today"), ("Hide how fast I am greying.", "today")],
         "memories": [
             memory("Nineteen years ago I lay with a woman of Dion. The boy she bore came up the cloud stair at fourteen. I have never called him son.", LONG_AGO, ["player", "dion"], 8),
             memory("Hestia's cry woke me in the third hour of the night: the Flame was gone.", CRY, ["flame_gone", "hestia", "flame"], 8, "heard"),
@@ -335,6 +341,10 @@ def write_mind(db, npc, mind):
                    {"id": f"task_{n}", "text": text, "when": when, "at": NOW})
     for n, m in enumerate(mind["memories"], 1):
         db.execute(MIND_MEMORY, {**m, "id": f"seed_{n}"})
+    for thing, place, seen in mind.get("where", []):
+        item = next(i for i in ITEMS if i["id"] == thing)
+        db.execute("MATCH (i:Item {id: $id}), (p:Place {id: $place}) SET i += $props CREATE (i)-[:AT {seen: $seen}]->(p)",
+                   {"id": thing, "place": place, "seen": seen, "props": {k: item[k] for k in ("hidden", "hiding_place") if k in item}})
 
 
 def build(game_id=GAME):

@@ -15,6 +15,10 @@ MAX_MINUTES = 1440
 FIX_STEPS = 3
 PICTURE_CHARS = 950
 PICTURE_PEOPLE = 3
+PICTURE_MOST = 4
+COUNTS = {1: "one", 2: "two", 3: "three", 4: "four"}
+SPOTS = {1: [""], 2: ["on the left", "on the right"], 3: ["on the left", "in the centre", "on the right"],
+         4: ["on the far left", "centre left", "centre right", "on the far right"]}
 OPEN_KINDS = {"street", "square", "road", "lane", "alley", "yard", "court", "dock", "quay", "pier", "wharf", "wilds", "field", "garden", "walkway", "island", "beach", "shore", "path", "market", "plaza"}
 PICTURE_TRIMS = ((5, 3, 4, 2), (4, 3, 3, 1), (4, 2, 2, 0), (3, 2, 1, 0), (3, 1, 0, 0), (2, 1, 0, 0), (1, 1, 0, 0))
 
@@ -98,7 +102,7 @@ How to resolve the action:
 - Except extras: people with extra: true have no mind of their own (passers-by, anyone you create). You play them: decide what they say and do and put it in outcome, their words in quotes. A Character you create is an extra.
 - Reaching someone who is not here: a call, a text or chat message, a letter, a radio message, a messenger, whatever this setting has and the player has the means for (no phones in a world without them; a letter needs something to write on and someone or something to carry it). It reaches them wherever they are, so it is possible although they are not here: give contact. People with minds of their own are listed below; they answer for themselves after you, so resolve only the reaching and never write their reply. Anyone else (family or a firm from the player's background, the police, a shop, an extra) has no mind: you play them, and their reply goes in outcome, their words in quotes, in character, from what the world and the player's background say about them. If such a person will matter again, create them as a Character (name, description, looks), link them AT where they are (a new Place with no route when it is far off), and give their id in contact. A line still open from the last turns (the player is still on the phone, still chatting) needs no new call: whatever the player says or asks now goes down it, as a new contact to the same person, and a question like "what does he say?" gets the answer (theirs, or yours for someone without a mind), never another description of the player waiting. A call, a chat or a radio talk is answered at once (delay 0). A letter, a messenger or anything slow takes the time it really takes there and back, given as delay in minutes: outcome says only that it is sent, and for someone without a mind write their reply now in contact.reply; it reaches the player when the delay has passed. Replies on their way are listed below with when they arrive: when that time falls within this action, outcome says the reply arrives (its words are added after you, so do not write them); before then it has not come.
 - minutes: how long the action takes, your estimate, travel included; a route's minutes are walking time, and the engine never counts less than the walk. At most 1440 (one day): a longer wait or journey stops after a day, and the player decides again.
-- event: when the action is notable, people would remember it or talk about it (talking to someone, a theft, a fight, a gift, a deal, a threat, a loud noise). Looking around, walking, waiting and thinking are not: then event is null. Never create Event nodes yourself; the engine records the event with who saw and heard it. In the event's name and description, refer to the player by role or looks ("the pedlar"), never by name, unless the player says their name aloud in this action.$difficulty
+- event: when the action is notable, people would remember it or talk about it (talking to someone, a theft, a fight, a gift, a deal, a threat, a loud noise). Looking around, walking, waiting and thinking are not: then event is null. A short wait is an event only in the middle of an exchange, when someone here has just been asked, ordered or accused and has not answered or acted yet: then the event is the player waiting on them ("the stable boy waits for Zeus's answer"), so the people here carry on from what was just said. Never create Event nodes yourself; the engine records the event with who saw and heard it. In the event's name and description, refer to the player by role or looks ("the pedlar"), never by name, unless the player says their name aloud in this action.$difficulty
 
 When you know enough, reply with the answer, one JSON object only, no prose:
 {"possible": true, "outcome": "what really happened as the player perceives it, plain facts, one to three sentences", "edits": [], "minutes": 5, "contact": null,
@@ -616,7 +620,7 @@ def perceived(game_id, reactions, start, event, here, known, words=PHRASES, cont
         because = r.get("because") or []
         explained.append({
             "id": r["id"], "name": r["name"], "label": label, "says": " ".join(str(says or "").split()), "does": does or "",
-            "why": because, "why_line": why_line(label, because),
+            "why": because, "why_line": why_line(r["name"] if r["id"] in known else label, because),
         })
 
     for r in sorted(reactions, key=lambda r: r.get("role") != "contacted"):
@@ -661,8 +665,16 @@ def why_line(label, because):
     return npcs.why_line(label, because)
 
 
-def compose(narration, lines, reactions, known, words=PHRASES):
+def compose(narration, lines, reactions, known, words=PHRASES, explained=None):
     parts, shown = [narration], set()
+
+    def explain(r, label, does):
+        if explained is not None and "because" in r:
+            explained.append({
+                "id": r["id"], "name": r["name"], "label": label, "says": " ".join(str(r.get("says") or "").split()), "does": does,
+                "why": r["because"], "why_line": why_line(label, r["because"]),
+            })
+
     for line in lines if isinstance(lines, list) else []:
         n = line.get("n") if isinstance(line, dict) else None
         if not isinstance(n, int) or not 1 <= n <= len(reactions) or n in shown:
@@ -670,9 +682,11 @@ def compose(narration, lines, reactions, known, words=PHRASES):
         shown.add(n)
         r = reactions[n - 1]
         parts.append(speech(str(line.get("label") or r.get("name")), str(line.get("does") or "").strip(), r.get("says")))
+        explain(r, str(line.get("label") or r.get("name")), str(line.get("does") or "").strip())
     for n, r in enumerate(reactions, 1):
         if n not in shown:
             parts.append(speech(r.get("name") if r.get("id") in known else words["someone"], "", r.get("says")))
+            explain(r, r.get("name") if r.get("id") in known else words["someone"], "")
     return "\n\n".join(p for p in parts if p)
 
 
@@ -702,20 +716,25 @@ def image_prompt(scene, frame):
         return (c["name"].split()[0] in frame) * 10 + sum(w in frame.lower() for w in words)
 
     others = sorted(scene["people"], key=in_frame, reverse=True)
-    people = [scene["player"], *others][:PICTURE_PEOPLE]
+    named = [c for c in others if c["name"].split()[0] in frame]
+    people = [scene["player"], *others][:max(PICTURE_PEOPLE, min(1 + len(named), PICTURE_MOST))]
+    shown = len(people)
+    count = "each person shown once"
+    if len(named) < shown:
+        count = f"exactly {COUNTS[shown]} " + ("person, shown once" if shown == 1 else "people, each shown once")
     items = [i for i in scene["items"] if not i.get("hidden")]
 
     def build(per_person, per_place, item_count, held_count):
-        def person(c):
+        def person(c, spot):
             held = [i["name"].lower() for i in c["carries"] if not i.get("hidden")][:held_count]
             told = clauses(c, per_person + 2 if c is scene["player"] else per_person)
-            return f"{c['name']}: {told}" + (f", carrying {'; '.join(held)}" if held else "")
+            return f"{c['name']}{f' ({spot})' if spot else ''}: {told}" + (f", carrying {'; '.join(held)}" if held else "")
 
         parts = [
             scene.get("art_style"),
             f"Time of day: {daypart(scene['minute'])}",
             f"Happening: {frame}",
-            "People: " + " | ".join(person(c) for c in people),
+            f"People: {count}: " + " | ".join(person(c, spot) for c, spot in zip(people, SPOTS[shown])),
             f"Place: {where}: {clauses(place, per_place)}",
             "Items: " + "; ".join(clauses(i, 1) for i in items[:item_count]) if items[:item_count] else None,
         ]
@@ -905,7 +924,8 @@ def witnessed(game_id, entry, present, language="English", length="normal"):
         except llm.LLMError as e:
             trace.append({"step": "scene failed", "error": str(e)})
             told = {}
-        narration = compose(str(told.get("narration") or "").strip(), told.get("lines"), lines, known, phrases(language, trace))
+        explained = []
+        narration = compose(str(told.get("narration") or "").strip(), told.get("lines"), lines, known, phrases(language, trace), explained)
         if not narration:
             return None
         met = there | set(present) | {x.get("id") for x in lines}
@@ -914,7 +934,7 @@ def witnessed(game_id, entry, present, language="English", length="normal"):
         store.apply_edits(game_id, [{"link": {"from": "player", "type": "KNOWS", "to": x}} for x in learned])
         record = {
             "kind": "meanwhile", "narration": narration, "image_prompt": image_prompt(scene, str(told.get("frame") or "").strip()),
-            "minute": scene["minute"], "time": now(scene["minute"]),
+            "minute": scene["minute"], "time": now(scene["minute"]), "reactions": explained,
         }
         with turns_file(game_id).open("a") as f:
             f.write(json.dumps(record) + "\n")

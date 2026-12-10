@@ -29,6 +29,7 @@ STILLS = {
     "portrait": {"image_size": {"width": 768, "height": 768}, "aspect_ratio": "1:1", "num_images": 1, "output_format": "jpeg"},
     "cover": {"image_size": {"width": 1344, "height": 672}, "aspect_ratio": "2:1", "num_images": 1, "output_format": "jpeg"},
 }
+FULL = {"scene": (3072, 1024), "portrait": (1024, 1024), "cover": (2048, 1024)}
 EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 FILE = re.compile(r"(\d+(_[a-z0-9_.-]+)?|portrait|cover|map)\.(jpg|png|webp)")
 
@@ -93,7 +94,17 @@ def cost(model, image, result):
     return unit["unit_price"]
 
 
-def generate(prompt, model, shape=SHAPE):
+def sized(kind):
+    shape = STILLS.get(kind, SHAPE)
+    llm.load_env()
+    if os.environ.get("IMAGE_FULL") != "1":
+        return shape
+    width, height = FULL[kind]
+    return {**shape, "image_size": {"width": width, "height": height}}
+
+
+def generate(prompt, model, kind="scene"):
+    shape = sized(kind)
     started = time.time()
     result = call(RUN_URL + model, {"prompt": prompt, **shape})
     images = result.get("images") or ([result["image"]] if result.get("image") else [])
@@ -174,7 +185,7 @@ def paint(game_id, kind, prompt):
     model = model_id(game_id=game_id)
     record = {"turn": 0, "model": model, "source": kind}
     try:
-        data, extension, seconds, estimate, image = generate(prompt, model, STILLS[kind])
+        data, extension, seconds, estimate, image = generate(prompt, model, kind)
         folder(game_id).mkdir(exist_ok=True)
         (folder(game_id) / f"{kind}.{extension}").write_bytes(data)
         record |= {"file": f"{kind}.{extension}", "seconds": seconds, "cost": estimate, "width": image.get("width"), "height": image.get("height")}
