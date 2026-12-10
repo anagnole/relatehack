@@ -1,0 +1,17 @@
+{
+  "image": "map.jpg",
+  "width": 1536,
+  "height": 1024,
+  "title": "Mount Olympus",
+  "places": {
+    "hermes_ledge": [0.135, 0.33],
+    "hearth_hall": [0.33, 0.33],
+    "agora": [0.475, 0.44],
+    "cloud_stables": [0.64, 0.465],
+    "sun_paddock": [0.79, 0.44],
+    "armoury": [0.765, 0.3],
+    "tower_top": [0.765, 0.155],
+    "stair_head": [0.575, 0.605],
+    "dion": [0.47, 0.875]
+  }
+}

@@ -170,11 +170,13 @@ Make the player character, id "player". Keep to the facts above: where things an
 - A name, a description in the third person (who they are and what they look like, saying plainly man, woman, boy or girl and their age; the setting may already say), the role, a reason to be here today, and "at": where they start, one of the places people can stand in where at least one of the people above is right now, so the first scene has someone in it, never behind a locked door, and close to trouble.
 - powers, as for the people above: only when the setting or the world's laws give the player abilities, each with its limit or cost; otherwise leave it out.
 - 1 to 3 items they carry.
+- known_places: the places the player's character already knows their way around, from the places people can stand in: their home ground (where they live and work, the streets and rooms they use every day). The start place is always one. Not the whole map: leave out other people's private rooms, places behind locked doors and places they have no reason to go, so there is something left to find; for most players that is a third to half of the places. Someone who has just arrived knows only where they stand and what they were told.
 - If this world has money and its people carry some (see their props), give the player money too, in "props" under the same property name and in the same currency (coins: 12).
 - knows: everyone the player already knows by name and face, with "as" (how: "my sister", "the clerk named in my orders"). Only this list counts as knowing: the game never names a person to the player until they know them. So a boss, a creditor or a relative the player has met goes here as well as in relations. Someone who has just arrived as a stranger knows nobody: an empty list.
 - Relations between the player and the world, if any (OWES {amount}, WORKS_FOR, RIVAL_OF ...). Reuse the free types already in use: $types. Not KNOWS: that is the knows list.
 
 {"player": {"name": "...", "description": "...", "role": "...", "reason": "...", "at": "place id", "powers": "only if any", "props": {}},
+ "known_places": ["place id"],
  "items": [{"id": "...", "name": "...", "kind": "...", "description": "...", "props": {}}],
  "knows": [{"who": "character id", "as": "old friend"}],
  "relations": [{"from": "player", "type": "OWES", "to": "character id", "props": {"amount": 5}}]}"""
@@ -193,3 +195,23 @@ Looks holds concrete visual facts only, as detailed as you can, no feelings or h
 Never the time of day, daylight or weather: the picture adds those from the clock.
 
 {"looks": {"id": "..."}}"""
+
+
+INTRO = """Setting: $setting
+World: $world
+Now: day $day, $time.
+
+The player: $player
+Starts at: $place
+Carries: $items
+Knows: $knows
+Knows their way around: $known
+
+Write the intro the player reads on a scroll before the first turn: 3 to 5 short paragraphs of 2 to 4 sentences, separated by a blank line, in the second person ("You are ..."), plain text with no headings, lists or markdown, in the language the setting is written in.
+- Who you are: name, role, what your life is like here. If the player has powers, what they are and their limit or cost.
+- What has been going on: the history that leads to today, so the first conversations make sense, naming the people you know and what they are to you.
+- What just happened, here and now, where the story starts.
+- What is at stake, with any deadline.
+Tell only what this character knows. Never give away someone else's secret, a hidden thing or its hiding place, or who did something the player does not know about. Make it gripping: concrete details, short sentences, and end on the moment the game begins.
+
+{"intro": "first paragraph\\n\\nsecond paragraph\\n\\n..."}"""

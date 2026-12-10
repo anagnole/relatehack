@@ -30,7 +30,7 @@ STILLS = {
     "cover": {"image_size": {"width": 1344, "height": 672}, "aspect_ratio": "2:1", "num_images": 1, "output_format": "jpeg"},
 }
 EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
-FILE = re.compile(r"(\d+(_[a-z0-9_.-]+)?|portrait|cover)\.(jpg|png|webp)")
+FILE = re.compile(r"(\d+(_[a-z0-9_.-]+)?|portrait|cover|map)\.(jpg|png|webp)")
 
 workers = ThreadPoolExecutor(max_workers=4)
 lock = threading.Lock()

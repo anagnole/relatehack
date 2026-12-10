@@ -25,13 +25,13 @@ BUNDLED = Path(__file__).resolve().parent.parent / "saves"
 GAME_ID = re.compile(r"[a-z0-9_-]+")
 TOKEN = re.compile(r"[0-9a-f]{32}")
 PUBLIC = os.environ.get("PUBLIC") == "1"
-TEMPLATES = tuple(t.strip() for t in os.environ.get("TEMPLATES", "sample,gull_cove,saint_brannoc_abbey").split(",") if t.strip())
+TEMPLATES = tuple(t.strip() for t in os.environ.get("TEMPLATES", "sample,gull_cove,saint_brannoc_abbey,flame_of_olympus").split(",") if t.strip())
 LIMITS = {"turns": int(os.environ.get("DAILY_TURNS") or 150), "builds": int(os.environ.get("DAILY_BUILDS") or 3)}
 REACHED = {
     "turns": "That is all {limit} turns this demo gives each player in a day. Come back tomorrow, or run the game yourself from github.com/anagnole/relatehack.",
     "builds": "That is all {limit} new worlds this demo builds for each player in a day. Your worlds are still here to play, or come back tomorrow.",
 }
-WORLD = "MATCH (w:World) RETURN w.name AS name, w.description AS description, w.minute AS minute"
+WORLD = "MATCH (w:World) RETURN w.name AS name, w.description AS description, w.setting AS setting, w.intro AS intro, w.minute AS minute"
 WORLD_CARD = ("MATCH (w:World) OPTIONAL MATCH (p:Place) WITH w, count(p) AS places "
               "RETURN w.name AS name, w.description AS description, w.setting AS setting, w.art_style AS art_style, w.minute AS minute, places")
 STAGES = 6
@@ -147,12 +147,23 @@ def state(game_id):
         here = narrator.surroundings(game_id)
         db = store.store(game_id)
         names = store.plain(db.execute(NPC_NAMES, {"ids": npcs}).data())
-        world = db.execute(WORLD).data()[0]["name"]
+        world = store.plain(db.execute(WORLD).data()[0])
         looks = here["player"].get("looks") or here["player"].get("description")
         face = image.portrait(game_id, image.portrait_prompt(here.get("art_style") or "", looks) if looks else None)
-        return {"world": world, "time": narrator.now(here["minute"]), **here, "npcs": names, "portrait": face}
+        return {"world": world["name"], "time": narrator.now(here["minute"]), **here, "npcs": names, "portrait": face, "intro": {**intro(world, here["player"]), "cover": image.cover(game_id).get("file") or (inherit(game_id, "images/cover.jpg") and "cover.jpg")}}
 
     return reading(game_id, read)
+
+
+def intro(world, player):
+    written = [part.strip() for part in re.split(r"\n\s*\n", str(world.get("intro") or "")) if part.strip()]
+    if written:
+        return {"pages": written, "written": True}
+    name, role = player.get("name") or "a stranger", (player.get("role") or "").strip().rstrip(".")
+    who = f"You are {name}" + (f", {role[0].lower() + role[1:]}" if role else "") + "."
+    about = (player.get("description") or "").strip()
+    pages = [f"{who} {about}".strip(), (world.get("description") or world.get("setting") or "").strip(), (player.get("reason") or "").strip()]
+    return {"pages": [page for page in pages if page], "written": False}
 
 
 def graph(game_id, target):
@@ -175,13 +186,55 @@ def trace_of(game_id, npc, memory):
 
 def story(game_id):
     path = narrator.turns_file(game_id)
-    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    lines = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    return lines if minds_shown(game_id) else [unminded(line) for line in lines]
+
+
+def minds_shown(game_id):
+    return settings.load(settings.owner(game_id))["minds"]
+
+
+def unminded(line):
+    line = {key: value for key, value in line.items() if key != "vision"}
+    if line.get("reactions"):
+        line["reactions"] = [{key: value for key, value in r.items() if key not in ("why", "why_line")} for r in line["reactions"]]
+    return line
+
+
+WAYS = "MATCH (a:Place)-[r:LEADS_TO]->(b:Place) WHERE r.way IS NOT NULL RETURN a.id AS a, b.id AS b, r.way AS way"
 
 
 def map_data(game_id):
     if not hasattr(store, "map_data"):
         raise LookupError("this engine has no map yet")
-    return reading(game_id, lambda npcs: store.map_data(game_id))
+
+    def read(npcs):
+        data = store.map_data(game_id)
+        ways = {frozenset((w["a"], w["b"])): w["way"] for w in store.store(game_id).execute(WAYS).data()}
+        for route in data["routes"]:
+            route.setdefault("way", ways.get(frozenset((route["source"], route["target"]))))
+        return data
+
+    data = reading(game_id, read)
+    art = inherit(game_id, "map.json")
+    if art:
+        drawn = json.loads(art.read_text())
+        if image.FILE.fullmatch(str(drawn.get("image"))) and inherit(game_id, f"images/{drawn['image']}"):
+            data["art"] = drawn
+    return data
+
+
+def inherit(game_id, name):
+    path = store.SAVES / game_id / name
+    if path.exists():
+        return path
+    origin = store.SAVES / game_id / "from"
+    source = store.SAVES / origin.read_text().strip() / name if origin.exists() else None
+    if not source or not source.is_file():
+        return None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, path)
+    return path
 
 
 def read_settings(player=""):
@@ -260,7 +313,8 @@ def turn(game_id, prompt, player=""):
     result = narrator.play_turn(game_id, prompt.strip(), **chosen)
     number = len(image.turns(game_id))
     image.start(game_id, number, result["image_prompt"])
-    return {**result, "turn": number}
+    result = {**result, "turn": number}
+    return result if minds_shown(game_id) else unminded(result)
 
 
 def route(method, parts, query, body, player=""):

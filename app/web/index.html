@@ -269,6 +269,20 @@
   .turn.pending .told { color: var(--soft); }
   .turn.failed .told { color: var(--alarm); }
   .turn.fresh .told { animation: appear 0.6s ease-out; }
+  .why-btn { margin-left: 8px; padding: 0 7px; min-height: 24px; vertical-align: 2px; background: none; border: 1px dashed var(--border); color: var(--soft); font: 600 14px/22px var(--font); letter-spacing: 0.05em; cursor: pointer; }
+  .why-btn:hover, .why-btn:focus-visible, .why-btn[aria-expanded="true"] { border-style: solid; border-color: var(--accent); color: var(--accent); }
+  .because { margin: -2px 0 12px 14px; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--strip); color: var(--soft); font-size: 15px; line-height: 1.4; animation: appear 0.25s ease-out; }
+  .because[hidden] { display: none; }
+  .because h4 { margin: 0 0 6px; font: 600 14px/1.2 var(--font); color: var(--accent); letter-spacing: 0.05em; }
+  .because .cite { margin: 0 0 3px; color: var(--text); }
+  .because .src { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 13px; }
+  .because .src:last-child { margin-bottom: 0; }
+  .because .conf { flex: 0 0 64px; height: 7px; background: var(--page); border: 1px solid var(--border); }
+  .because .conf i { display: block; height: 5px; background: var(--accent); }
+  .told .line.vision { margin-left: 4px; padding: 2px 0 2px 12px; border-left: 3px solid #8fb6ff; color: #dbe7ff; }
+  .told .line.vision .who { color: #8fb6ff; }
+  .vision-link { margin: 2px 0 10px; padding: 4px 12px; min-height: 32px; background: none; border: 2px solid var(--accent); color: var(--accent); font: 600 15px var(--font); letter-spacing: 0.05em; cursor: pointer; }
+  .vision-link:hover { background: var(--accent); color: var(--strip); }
   @keyframes appear { from { opacity: 0; } }
 
   form.act { display: flex; gap: 10px; align-items: center; padding-top: 10px; }
@@ -360,6 +374,43 @@
   .legend i.key.unseen { border-style: dashed; opacity: 0.7; }
   .legend i.key.door { width: 9px; background: #b07a3e; border: 1px solid var(--strip); }
   .legend i.key.lock { background: var(--alarm); border: 1px solid var(--strip); }
+  .atlas.painted .canvas { background: radial-gradient(ellipse at center, #f3ead4 0%, #cfdcea 75%); }
+  .painted .legend i.key { border-radius: 50%; border-color: #d9a520; }
+  .painted .legend i.key.here { background: #f4c542; border-color: #fff3c4; }
+  .painted .legend i.key.visited { background: #f6f1e6; }
+  .painted .legend i.key.unseen { background: rgba(255, 255, 255, 0.35); border-color: #fff; }
+  .painted .legend i.key.way { border-radius: 0; width: 22px; height: 0; border: 0; border-top: 3px dashed #bcd6ff; vertical-align: 3px; }
+  .painted .legend i.key.walk { border-radius: 0; width: 22px; height: 0; border: 0; border-top: 4px dotted #f6d77a; vertical-align: 3px; }
+  svg .trail { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+  svg .trail.under { stroke: rgba(54, 36, 8, 0.6); stroke-width: 9; stroke-dasharray: 0.1 11; }
+  svg .trail.over { stroke: #ffe08a; stroke-width: 5.5; stroke-dasharray: 0.1 11; }
+  svg .trail.faint.over { stroke: rgba(255, 246, 220, 0.85); stroke-width: 4; }
+  svg .trail.faint.under { stroke-width: 7; }
+  svg .trail.way.under { stroke: rgba(70, 130, 220, 0.45); stroke-width: 10; stroke-dasharray: none; }
+  svg .trail.way.over { stroke: #ffffff; stroke-width: 3; stroke-dasharray: 9 7; animation: drift 1.6s linear infinite; }
+  svg .trail.locked.over { stroke: var(--alarm); }
+  @keyframes drift { to { stroke-dashoffset: -32; } }
+  svg .medal { stroke: #c8941c; stroke-width: 3; vector-effect: non-scaling-stroke; }
+  svg .place.visited .medal { fill: url(#marble); }
+  svg .place.here .medal { fill: url(#gilt); stroke: #fff3c4; }
+  svg .place.unseen .medal { fill: rgba(255, 255, 255, 0.42); stroke: #ffffff; stroke-dasharray: 4 3; }
+  svg .place .pip { fill: #c8941c; pointer-events: none; }
+  svg .place.here .pip { fill: #7a4b05; }
+  svg .place .halo { fill: #ffe9a8; opacity: 0.45; pointer-events: none; }
+  svg .plate rect { fill: rgba(26, 31, 58, 0.9); stroke: #d9b45a; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+  svg .plate text { fill: #fff6df; font-family: var(--font); letter-spacing: 0.04em; }
+  svg .place.unseen .plate rect { fill: rgba(26, 31, 58, 0.7); stroke-dasharray: 3 3; }
+  svg .place.unseen .plate text { fill: #e6ddf5; }
+  svg .place.here .plate rect { fill: #2b2450; stroke: #f4c542; stroke-width: 2; }
+  svg .place.here .plate text { fill: #ffd76e; font-weight: 600; }
+  .atlas svg.painted .place:hover .medal, .atlas svg.painted .place:focus-visible .medal { stroke: #fff; stroke-width: 4; }
+  .atlas svg.painted .place:hover .plate text, .atlas svg.painted .place:focus-visible .plate text { fill: #ffd76e; }
+  svg .stamp rect { fill: rgba(250, 244, 228, 0.92); stroke: #b8862a; stroke-width: 1; vector-effect: non-scaling-stroke; }
+  svg .stamp text { fill: #5a3a10; font-family: var(--font); font-weight: 600; }
+  svg .banner rect { fill: rgba(26, 31, 58, 0.88); stroke: #d9b45a; stroke-width: 2; vector-effect: non-scaling-stroke; }
+  svg .banner text { fill: #f6cf6e; font-family: var(--font); font-weight: 700; letter-spacing: 0.12em; }
+  svg .stamp, svg .banner, svg .art { pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { svg .trail.way.over { animation: none; } }
   .info { position: absolute; top: 10px; right: 10px; width: min(21rem, calc(100% - 20px)); max-height: calc(100% - 20px); overflow-y: auto; background: var(--panel); border: 2px solid var(--border); padding: 12px 14px; font-size: 15px; }
   .info h2 { font: 600 18px/1.3 var(--font); margin: 0; }
   .info .labels-line { color: var(--soft); margin: 2px 0 10px; }
@@ -389,6 +440,36 @@
   .info .trace .gap b { color: var(--accent); font-weight: 600; }
   .info .trace .trace-note { color: var(--soft); font-size: 13px; margin: 6px 0 0; }
   .info .close { float: right; background: none; border: 0; color: var(--soft); cursor: pointer; font-size: 20px; line-height: 1; padding: 0 0 0 8px; }
+
+  .tale { display: inline-flex; align-items: center; gap: 8px; }
+  .tale svg { width: 20px; height: 20px; }
+  .intro { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px 28px; background: rgba(18, 12, 26, 0.82); }
+  .intro[hidden] { display: none; }
+  .scroll { width: min(700px, 100%); max-height: calc(100dvh - 40px); display: flex; flex-direction: column; filter: drop-shadow(8px 8px 0 var(--strip)); }
+  .rod { position: relative; flex: 0 0 22px; margin: 0 -14px; background: #6b4423; box-shadow: inset 0 4px 0 #a8703a, inset 0 -6px 0 #43280f; }
+  .rod::before, .rod::after { content: ""; position: absolute; top: -6px; width: 20px; height: 34px; background: var(--accent); box-shadow: inset -4px -4px 0 #c98d28, inset 4px 4px 0 #ffd88a; }
+  .rod::before { left: -10px; }
+  .rod::after { right: -10px; }
+  .unroll { display: grid; grid-template-rows: 1fr; min-height: 0; flex: 0 1 auto; }
+  .intro.opening .unroll { animation: unroll 720ms steps(12, end) both; }
+  @keyframes unroll { from { grid-template-rows: 0fr; } to { grid-template-rows: 1fr; } }
+  .vellum { min-height: 0; overflow-y: auto; padding: 26px 44px 20px; color: #3b2716;
+    background: #ecdcb2 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect x='1' y='2' width='1' height='1' fill='%23b08a4c' fill-opacity='.18'/%3E%3Crect x='5' y='0' width='1' height='1' fill='%23b08a4c' fill-opacity='.14'/%3E%3Crect x='6' y='5' width='1' height='1' fill='%23b08a4c' fill-opacity='.2'/%3E%3Crect x='2' y='6' width='1' height='1' fill='%23fff8e0' fill-opacity='.35'/%3E%3C/svg%3E") 0 0 / 24px 24px;
+    box-shadow: inset 6px 0 0 #d6bf8c, inset -6px 0 0 #d6bf8c, inset 0 0 48px rgba(122, 80, 28, 0.32); scrollbar-color: #b08a4c transparent; }
+  .vellum h2 { display: flex; align-items: center; gap: 14px; margin: 0 0 16px; font: 700 30px/1.1 var(--font); letter-spacing: 0.05em; color: #5a3215; text-align: center; }
+  .vellum h2::before, .vellum h2::after { content: ""; flex: 1; height: 4px; background: #8a5a2b; box-shadow: 0 6px 0 -1px #c9a56a; }
+  .vellum .vista { display: block; width: 100%; aspect-ratio: 2 / 1; object-fit: cover; margin: 0 0 16px; border: 4px solid #5a3215; box-shadow: 4px 4px 0 #c9a56a; filter: sepia(0.18) saturate(0.95); }
+  .vellum .lore { min-height: 7.2em; margin: 0; font: 400 22px/1.6 var(--font); letter-spacing: 0.05em; animation: ink 420ms ease-out both; }
+  .vellum .lore::first-letter { float: left; margin: 5px 7px 0 0; font: 700 3.3em/0.8 var(--font); color: #8a2f1b; text-shadow: 2px 2px 0 #e0bf74; }
+  @keyframes ink { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .leaf { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
+  .pips { display: flex; gap: 8px; margin-right: auto; }
+  .pips i { width: 10px; height: 10px; background: #cdb282; box-shadow: inset -2px -2px 0 #b39361; }
+  .pips i.on { background: #8a2f1b; box-shadow: inset -2px -2px 0 #5e1c0f; }
+  .leaf .skip { background: none; border: 0; padding: 8px 4px; min-height: 44px; color: #6e4a28; font: 600 18px var(--font); letter-spacing: 0.05em; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+  .leaf .skip:hover { color: #8a2f1b; }
+  .leaf .press { min-height: 48px; font-size: 22px; padding: 6px 22px; }
+  @media (prefers-reduced-motion: reduce) { .intro.opening .unroll, .vellum .lore { animation: none; } }
 
   @media (max-width: 760px) {
     body { font-size: 16px; }
@@ -428,6 +509,21 @@
     .size small { font-size: 14px; }
     .people { flex-wrap: wrap; }
     .choice b { font-size: 22px; }
+    .intro { padding: 12px 14px; place-items: center; }
+    .scroll { max-height: calc(100dvh - 24px); }
+    .rod { margin: 0 -6px; flex-basis: 18px; }
+    .rod::before, .rod::after { width: 14px; height: 28px; }
+    .rod::before { left: -4px; }
+    .rod::after { right: -4px; }
+    .vellum { padding: 18px 20px 14px; }
+    .vellum h2 { font-size: 24px; gap: 10px; margin-bottom: 12px; }
+    .vellum .vista { aspect-ratio: 5 / 2; margin-bottom: 12px; }
+    .vellum .lore { font-size: 19px; line-height: 1.55; min-height: 6em; }
+    .leaf { gap: 8px; margin-top: 12px; }
+    .leaf .press { font-size: 20px; padding: 6px 16px; }
+    .tale span { display: none; }
+    .bar .tale { order: -1; padding: 4px 10px; min-width: 44px; }
+    .bar:has(.tale:not([hidden])) h1 { flex-basis: calc(100% - 72px); }
     .game .thumb { flex-basis: 60px; height: 20px; }
     .web { opacity: 0.45; }
   }
@@ -548,6 +644,7 @@
       <h1 id="world-name"></h1>
       <span class="paint" id="paint" hidden></span>
       <span class="time" id="time"></span>
+      <button class="button tale" id="tale" type="button" title="Read again who you are and what is going on" hidden><span>Your story</span></button>
       <button class="button view" id="map-view" type="button" aria-pressed="false" title="The places you have been and the ways out you have seen" hidden>Map</button>
       <button class="button" id="view" type="button" aria-pressed="false" title="See the world's graph and every person's mind">Graph</button>
     </header>
@@ -580,6 +677,25 @@
       </form>
     </main>
     <aside class="side" id="here"></aside>
+  </div>
+  <div class="intro" id="intro" role="dialog" aria-modal="true" aria-labelledby="intro-title" hidden>
+    <div class="scroll">
+      <div class="rod" aria-hidden="true"></div>
+      <div class="unroll">
+        <div class="vellum" id="vellum">
+          <h2 id="intro-title"></h2>
+          <img class="vista" id="vista" alt="" hidden>
+          <p class="lore" id="intro-page" aria-live="polite"></p>
+          <div class="leaf">
+            <span class="pips" id="pips" aria-hidden="true"></span>
+            <button class="skip" id="intro-skip" type="button">Skip</button>
+            <button class="skip" id="intro-back" type="button">Back</button>
+            <button class="press" id="intro-next" type="button">Read on</button>
+          </div>
+        </div>
+      </div>
+      <div class="rod" aria-hidden="true"></div>
+    </div>
   </div>
 </section>
 
@@ -674,6 +790,7 @@ const ART = {
   dice: ["############", "#..........#", "#.##....##.#", "#.##....##.#", "#..........#", "#....##....#", "#....##....#", "#..........#", "#.##....##.#", "#.##....##.#", "#..........#", "############"],
   quill: ["         ###", "       ##..#", "      #...# ", "     #..#.# ", "    #..#.#  ", "   #..#.#   ", "   #.#.#    ", "  #.##      ", "  #*#       ", " #*#        ", " **         ", "*           "],
 };
+ART.scroll = ["  ########  ", " #**....**# ", " #*#....#*# ", "  #......#  ", "  #.####.#  ", "  #......#  ", "  #.###..#  ", "  #......#  ", "  #.####.#  ", " #*#....#*# ", " #**....**# ", "  ########  "];
 const SHADES = { "#": "var(--strip)", ".": "var(--text)", "*": "var(--accent)" };
 function pixelArt(rows) {
   const cells = [];
@@ -921,16 +1038,62 @@ $("prefs").addEventListener("change", event => {
 });
 $("language").name = "language";
 
-function turnNode(prompt, narration, when) {
-  const told = el("div", { class: "told" }, ...String(narration).split(/\n+/).filter(Boolean).map(line => {
+const plain = text => String(text || "").replace(/\s+/g, " ").trim().toLowerCase();
+const SURE = { saw: () => "saw it", heard: () => "heard it", own: () => "own reckoning", told: m => `told by ${m.teller || m.told_by || "someone"}`, overheard: m => `overheard from ${m.teller || m.told_by || "someone"}` };
+const hovers = matchMedia("(hover: hover)");
+
+function reasonOf(r) {
+  const cited = (r.why || []).filter(m => m && m.text);
+  if (!cited.length && !r.why_line) return null;
+  const box = el("div", { class: "because", hidden: "" }, el("h4", {}, `Why ${r.name || r.label} ${r.says ? "says this" : "does this"}`),
+    ...(cited.length ? cited.flatMap(m => {
+      const where = [SURE[m.source]?.(m), m.time, m.sure].filter(Boolean).join(" · ");
+      const text = m.text.length > 240 ? m.text.slice(0, 239).trimEnd() + "…" : m.text;
+      const share = Math.round(Math.max(0, Math.min(1, m.confidence ?? 1)) * 100);
+      return [el("p", { class: "cite", title: text === m.text ? "" : m.text }, `“${text}”`), el("p", { class: "src" }, el("span", { class: "conf", title: `${share}% sure` }, el("i", { style: `width:${share}%` })), where)];
+    }) : [el("p", { class: "cite" }, r.why_line)]));
+  const btn = el("button", { class: "why-btn", type: "button", "aria-expanded": "false", title: `Why ${r.name || r.label} reacts like this` }, "why?");
+  let pinned = false, timer = 0;
+  const show = open => { box.hidden = !open; btn.setAttribute("aria-expanded", open); };
+  btn.onclick = () => { pinned = !(pinned || (!box.hidden && hovers.matches)); show(pinned); };
+  btn.onmouseenter = () => { if (hovers.matches && !pinned) timer = setTimeout(() => show(true), 220); };
+  btn.onmouseleave = () => { clearTimeout(timer); if (!pinned) show(false); };
+  return { btn, box };
+}
+
+function turnNode(prompt, narration, when, extra = {}) {
+  const reactions = (extra.reactions || []).map(r => ({ ...r, used: false }));
+  const claim = (line, spoken) => {
+    const said = spoken ? plain(spoken[2]) : "", text = plain(line);
+    const exact = reactions.find(r => !r.used && (spoken
+      ? plain(r.label) === plain(spoken[1]) && (!r.says || said.includes(plain(r.says).slice(0, 48)))
+      : !r.says && r.does && text.includes(plain(r.does).slice(0, 48))));
+    const found = exact || (spoken && reactions.find(r => !r.used && r.says && said.includes(plain(r.says).slice(0, 48))));
+    if (found) found.used = true;
+    return found;
+  };
+  const seen = (extra.vision?.hops || []).map(h => plain(h.text).slice(0, 60)).filter(Boolean);
+  let lastVision = null;
+  const told = el("div", { class: "told" }, ...String(narration).split(/\n+/).filter(Boolean).flatMap(line => {
     const spoken = line.match(/^([^"]{1,60}):\s*(".*)$/s);
-    return spoken ? el("p", { class: "line" }, el("span", { class: "who" }, spoken[1] + ":"), " " + spoken[2]) : el("p", {}, line);
+    const node = spoken ? el("p", { class: "line" }, el("span", { class: "who" }, spoken[1] + ":"), " " + spoken[2]) : el("p", {}, line);
+    if (spoken && seen.some(t => plain(spoken[2]).includes(t))) { node.classList.add("vision"); lastVision = node; return [node]; }
+    const r = reactions.length ? claim(line, spoken) : null;
+    const reason = r && reasonOf(r);
+    if (!reason) return [node];
+    node.append(reason.btn);
+    return [node, reason.box];
   }));
+  if (extra.vision?.npc && extra.vision?.memory) {
+    const go = el("button", { class: "vision-link", type: "button" }, `See the trace in ${extra.vision.name || "their"}'s mind`);
+    go.onclick = () => openTrace(extra.vision.npc, extra.vision.memory);
+    lastVision ? lastVision.after(go) : told.append(go);
+  }
   const head = prompt == null ? el("p", { class: "aside" }, "Meanwhile") : el("p", { class: "said" }, prompt);
   return el("article", { class: prompt == null ? "turn meanwhile" : "turn" }, head, told, when ? el("span", { class: "when" }, when) : null);
 }
 
-const storyNode = line => turnNode(line.kind === "meanwhile" ? null : line.prompt, line.narration, line.time);
+const storyNode = line => turnNode(line.kind === "meanwhile" ? null : line.prompt, line.narration, line.time, line);
 let storyLines = 0;
 
 async function catchUp() {
@@ -965,6 +1128,55 @@ function showInput(behavior = calm.matches ? "instant" : "smooth") {
   if (wide.matches && !$("act").hidden && $("act").getBoundingClientRect().bottom > innerHeight) $("act").scrollIntoView({ block: "end", behavior });
 }
 
+let intro = null;
+let introAt = 0;
+const introSeen = id => localStorage.getItem("intro:" + id) === "1";
+function showIntroPage() {
+  const pages = intro.pages, last = introAt === pages.length - 1;
+  const page = $("intro-page");
+  page.textContent = pages[introAt];
+  page.style.animation = "none";
+  void page.offsetWidth;
+  page.style.animation = "";
+  $("vista").hidden = introAt > 0 || !intro.cover;
+  $("pips").replaceChildren(...pages.map((_, n) => el("i", { class: n === introAt ? "on" : "" })));
+  $("intro-back").hidden = introAt === 0;
+  $("intro-skip").hidden = last;
+  $("intro-next").textContent = last ? (intro.again ? "Back to the story" : "Begin") : "Read on";
+  $("vellum").scrollTop = 0;
+}
+function openIntro(again) {
+  if (!intro?.pages.length) return;
+  intro.again = again;
+  introAt = 0;
+  $("intro-title").textContent = intro.title;
+  if (intro.cover) $("vista").src = `/api/games/${game}/images/${intro.cover}`;
+  const box = $("intro");
+  box.hidden = false;
+  box.classList.remove("opening");
+  void box.offsetWidth;
+  box.classList.add("opening");
+  showIntroPage();
+  localStorage.setItem("intro:" + game, "1");
+  $("intro-next").focus({ preventScroll: true });
+}
+function closeIntro() {
+  if ($("intro").hidden) return;
+  $("intro").hidden = true;
+  if (wide.matches) $("prompt").focus({ preventScroll: true });
+}
+$("intro-next").onclick = () => introAt < intro.pages.length - 1 ? (introAt++, showIntroPage()) : closeIntro();
+$("intro-back").onclick = () => { if (introAt > 0) { introAt--; showIntroPage(); } };
+$("intro-skip").onclick = closeIntro;
+$("intro").onclick = event => { if (event.target === $("intro")) closeIntro(); };
+$("tale").onclick = () => openIntro(true);
+document.addEventListener("keydown", event => {
+  if ($("intro").hidden) return;
+  if (event.key === "Escape") { event.preventDefault(); closeIntro(); }
+  else if (event.key === "ArrowRight") { event.preventDefault(); $("intro-next").click(); }
+  else if (event.key === "ArrowLeft") { event.preventDefault(); $("intro-back").click(); }
+});
+
 async function showGame(id) {
   game = id;
   graphs = {};
@@ -977,6 +1189,8 @@ async function showGame(id) {
   $("minimap").hidden = $("map-view").hidden = true;
   $("story").replaceChildren();
   $("labels").replaceChildren();
+  intro = null;
+  $("intro").hidden = $("tale").hidden = true;
   $("world-name").textContent = "";
   $("time").textContent = "";
   hint();
@@ -995,7 +1209,9 @@ async function showGame(id) {
   scrollDown("instant");
   document.fonts.ready.then(() => { fitSide(); scrollDown("instant"); showInput("instant"); });
   if (turns.length) watchImage();
+  const fresh = !turns.length && !introSeen(id);
   await refreshHere();
+  if (game === id && fresh) openIntro(false);
   if (game === id && turns.length) await catchUp();
   if (!turns.length) play("look around");
   else $("prompt").focus({ preventScroll: true });
@@ -1026,6 +1242,11 @@ async function refreshHere() {
   }
   $("time").textContent = s.time;
   document.title = s.world;
+  if (s.intro?.pages?.length && !intro) {
+    intro = { ...s.intro, title: s.world };
+    $("tale").hidden = false;
+    if (!$("tale").querySelector("svg")) $("tale").prepend(pixelArt(ART.scroll));
+  }
   $("world-name").replaceChildren(s.world, el("span", {}, " · " + s.place.name));
   const within = [...s.within].sort((a, b) => a.depth - b.depth).map(p => p.name).join(", in ");
   const items = s.items.filter(i => !i.hidden);
@@ -1042,7 +1263,7 @@ async function refreshHere() {
     ...items.map(i => tag(i.name, "thing", `look at ${the(i.name)}`, i.looks || i.description)),
     ...exits);
   // Money and other counts are plain number properties on the player (coins: 3), not items.
-  const counts = Object.entries(me).filter(([k, v]) => typeof v === "number" && k !== "age")
+  const counts = Object.entries(me).filter(([k, v]) => typeof v === "number" && k !== "age" && !/(^|_)(at|minute|first|last|seen|map_x|map_y)$/.test(k))
     .map(([k, v]) => el("span", { class: "coin" }, `${v} ${k.replace(/_/g, " ")}`));
   const carried = me.carries.map(i => {
     const use = el("button", { type: "button", title: i.looks || i.description || i.name }, el("span", {}, i.name));
@@ -1186,26 +1407,141 @@ function drawPlaces(root, data, k, interactive) {
       spot ? svg("g", { class: "label" }, svg("rect", { x: spot.x1, y: spot.y1, width: spot.w, height: spot.h }),
         svg("text", { x: spot.x1 + spot.w / 2, y: spot.y1 + spot.h / 2, "font-size": spot.px * k, "text-anchor": "middle", "dominant-baseline": "central" }, p.name)) : "",
       svg("title", {}, title));
-    if (interactive) {
-      Object.assign(g.dataset, { id: p.id });
-      g.setAttribute("tabindex", "0");
-      g.setAttribute("role", "button");
-      g.setAttribute("aria-label", isHere ? `${p.name}, you are here` : `Go to ${p.name}`);
-      const phrase = isHere ? "look around" : `go to ${the(p.name)}`;
-      const pick = () => { $("prompt").value = phrase + " "; setView("story"); $("prompt").focus(); };
-      g.onclick = pick;
-      g.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(); } };
-      g.onmouseenter = g.onfocus = () => hint(capital(phrase));
-      g.onmouseleave = g.onblur = () => hint();
-    }
+    if (interactive) pickable(g, p, isHere);
     placeLayer.append(g);
   });
   root.replaceChildren(areaLayer, routeLayer, markLayer, chipLayer, placeLayer);
 }
 
+function paintedPlaces(data) {
+  const art = data.art, pins = art.places || {};
+  const placed = new Map(data.places.filter(p => pins[p.id]).map(p => [p.id, { x: pins[p.id][0] * art.width, y: pins[p.id][1] * art.height }]));
+  const near = id => data.routes.flatMap(r => r.source === id ? [r.target] : r.target === id ? [r.source] : []);
+  const crowded = (x, y) => [...placed.values()].some(q => Math.hypot(q.x - x, q.y - y) < 90);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const p of data.places) {
+      if (placed.has(p.id)) continue;
+      const anchor = data.places.find(q => placed.has(q.id) && near(p.id).includes(q.id));
+      if (!anchor) continue;
+      const from = placed.get(anchor.id), base = Math.atan2(p.y - anchor.y, p.x - anchor.x) || hash(p.id) * 2 * Math.PI;
+      let spot = null;
+      for (let n = 0; n < 12 && !spot; n++) {
+        const angle = base + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 0.55, x = from.x + 130 * Math.cos(angle), y = from.y + 130 * Math.sin(angle);
+        if (!crowded(x, y) && x > 40 && y > 40 && x < art.width - 40 && y < art.height - 40) spot = { x, y };
+      }
+      placed.set(p.id, spot || { x: from.x + 110, y: from.y + 60 });
+      grew = true;
+    }
+  }
+  data.places.forEach((p, i) => placed.has(p.id) || placed.set(p.id, { x: art.width * (0.2 + 0.1 * (i % 7)), y: art.height * 0.12 }));
+  return { ...data, places: data.places.map(p => ({ ...p, ...placed.get(p.id) })) };
+}
+
+function drawPainted(root, raw, k, interactive) {
+  const data = paintedPlaces(raw), art = raw.art, here = data.here, byId = new Map(data.places.map(p => [p.id, p]));
+  const taken = [];
+  const box = (x, y, w, h) => ({ x1: x, y1: y, x2: x + w, y2: y + h, w, h });
+  const free = b => taken.every(t => b.x2 <= t.x1 || b.x1 >= t.x2 || b.y2 <= t.y1 || b.y1 >= t.y2);
+  const take = b => { taken.push(b); return b; };
+  const radius = p => (p.id === here ? 15 : p.visited ? 12 : 9) * k;
+  data.places.forEach(p => take(box(p.x - radius(p) - 3 * k, p.y - radius(p) - 3 * k, 2 * radius(p) + 6 * k, 2 * radius(p) + 6 * k)));
+  const defs = svg("defs", {},
+    svg("radialGradient", { id: "marble", cx: "35%", cy: "30%", r: "75%" }, svg("stop", { offset: "0", "stop-color": "#ffffff" }), svg("stop", { offset: "1", "stop-color": "#ddd3bd" })),
+    svg("radialGradient", { id: "gilt", cx: "35%", cy: "30%", r: "75%" }, svg("stop", { offset: "0", "stop-color": "#fff1b0" }), svg("stop", { offset: "1", "stop-color": "#e0a526" })));
+  const back = svg("image", { class: "art", href: `/api/games/${game}/images/${art.image}`, x: 0, y: 0, width: art.width, height: art.height, preserveAspectRatio: "none" });
+  const trails = svg("g"), marks = svg("g"), chips = svg("g"), places = svg("g");
+  const curve = (a, b, r) => {
+    if (!r.way) return { d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, bow = Math.min(0.32 * len, 160), sx = (b.y - a.y) / len, sy = -(b.x - a.x) / len;
+    const flip = sy > 0 ? -1 : 1, cx = (a.x + b.x) / 2 + sx * bow * flip, cy = (a.y + b.y) / 2 + sy * bow * flip;
+    return { d: `M ${a.x} ${a.y} Q ${cx} ${cy} ${b.x} ${b.y}`, mx: (a.x + 2 * cx + b.x) / 4, my: (a.y + 2 * cy + b.y) / 4 };
+  };
+  const lines = data.routes.map(r => {
+    const a = byId.get(r.source), b = byId.get(r.target);
+    if (!a || !b) return null;
+    const c = curve(a, b, r), kind = `trail${r.way ? " way" : ""}${a.visited && b.visited ? "" : " faint"}${r.locked ? " locked" : ""}`;
+    trails.append(svg("path", { class: kind + " under", d: c.d }), svg("path", { class: kind + " over", d: c.d }, svg("title", {}, r.way || "")));
+    if (r.door || r.locked) {
+      const u = n => n * k, mx = c.mx, my = c.my, what = `${capital(r.door || "door")}${r.locked ? ", locked" : ""}`;
+      marks.append(r.locked
+        ? svg("g", { class: "lock" }, svg("path", { d: `M ${mx - u(3)} ${my - u(1)} v ${-u(3)} a ${u(3)} ${u(3)} 0 0 1 ${u(6)} 0 v ${u(3)}` }),
+            svg("rect", { x: mx - u(5), y: my - u(1), width: u(10), height: u(8) }), svg("rect", { class: "keyhole", x: mx - u(1), y: my + u(1.5), width: u(2), height: u(3) }), svg("title", {}, what))
+        : svg("g", { class: "door" }, svg("rect", { x: mx - u(4.5), y: my - u(7), width: u(9), height: u(14) }), svg("rect", { class: "knob", x: mx + u(1.2), y: my - u(0.5), width: u(2), height: u(2) }), svg("title", {}, what)));
+      take(box(mx - u(7), my - u(9), u(14), u(18)));
+    }
+    return { r, a, b, c };
+  }).filter(Boolean);
+
+  if (interactive && art.title) {
+    const px = 30 * Math.max(1, k * 0.9), w = measure(art.title, px, 700) + 2.4 * px, h = px + 18, x = art.width / 2 - w / 2, y = 34;
+    places.append(svg("g", { class: "banner" }, svg("rect", { x, y, width: w, height: h }),
+      svg("text", { x: art.width / 2, y: y + h / 2, "font-size": px, "text-anchor": "middle", "dominant-baseline": "central" }, art.title)));
+    take(box(x, y, w, h));
+  }
+  const rank = p => p.id === here ? 0 : p.visited ? 1 : 2;
+  const spots = new Map();
+  if (interactive) [...data.places].sort((a, b) => rank(a) - rank(b)).forEach(p => {
+    const px = p.id === here ? 17 : 15, w = measure(p.name, px, p.id === here ? 600 : 400) * k + 14 * k, h = (px + 10) * k, t = radius(p), gap = 5 * k;
+    const tries = [[p.x - w / 2, p.y + t + gap], [p.x - w / 2, p.y - t - gap - h], [p.x + t + gap, p.y - h / 2], [p.x - t - gap - w, p.y - h / 2],
+      [p.x + t, p.y + t + gap], [p.x - t - w, p.y + t + gap], [p.x + t, p.y - t - gap - h], [p.x - t - w, p.y - t - gap - h]].map(([x, y]) => box(x, y, w, h));
+    const spot = tries.find(free) || (rank(p) < 2 ? tries[0] : null);
+    if (spot) spots.set(p.id, { ...take(spot), px });
+  });
+  if (interactive) lines.forEach(({ r, a, b, c }) => {
+    if (r.minutes == null) return;
+    const text = r.minutes >= 60 && r.minutes % 60 === 0 ? `${r.minutes / 60} h` : `${r.minutes} min`, w = measure(text, 13, 600) * k + 10 * k, h = 18 * k;
+    const spot = [[c.mx, c.my], [c.mx, c.my - h], [c.mx, c.my + h], [(c.mx + a.x) / 2, (c.my + a.y) / 2], [(c.mx + b.x) / 2, (c.my + b.y) / 2]]
+      .map(([x, y]) => box(x - w / 2, y - h / 2, w, h)).find(free);
+    if (!spot) return;
+    take(spot);
+    chips.append(svg("g", { class: "stamp" }, svg("rect", { x: spot.x1, y: spot.y1, width: w, height: h, rx: 3 * k }),
+      svg("text", { x: spot.x1 + w / 2, y: spot.y1 + h / 2, "font-size": 13 * k, "text-anchor": "middle", "dominant-baseline": "central" }, text)));
+  });
+  [...data.places].sort((a, b) => rank(b) - rank(a)).forEach(p => {
+    const isHere = p.id === here, r = radius(p), spot = spots.get(p.id);
+    const title = isHere ? `${p.name}: you are here` : p.visited ? p.name : `${p.name}: seen from a place you have been, not yet entered`;
+    const x1 = Math.min(p.x - r, spot ? spot.x1 : Infinity) - 4 * k, y1 = Math.min(p.y - r, spot ? spot.y1 : Infinity) - 4 * k;
+    const x2 = Math.max(p.x + r, spot ? spot.x2 : -Infinity) + 4 * k, y2 = Math.max(p.y + r, spot ? spot.y2 : -Infinity) + 4 * k;
+    const g = svg("g", { class: `place ${isHere ? "here" : p.visited ? "visited" : "unseen"}` },
+      interactive ? svg("rect", { class: "hit", x: x1, y: y1, width: x2 - x1, height: y2 - y1 }) : "",
+      isHere ? svg("circle", { class: "halo", cx: p.x, cy: p.y, r: r * 2.1 }) : "",
+      isHere ? svg("circle", { class: "ring", cx: p.x, cy: p.y, r }) : "",
+      svg("circle", { class: "medal", cx: p.x, cy: p.y, r }),
+      p.visited || isHere ? svg("circle", { class: "pip", cx: p.x, cy: p.y, r: r * 0.32 }) : "",
+      spot ? svg("g", { class: "plate" }, svg("rect", { x: spot.x1, y: spot.y1, width: spot.w, height: spot.h, rx: 3 * k }),
+        svg("text", { x: spot.x1 + spot.w / 2, y: spot.y1 + spot.h / 2, "font-size": spot.px * k, "text-anchor": "middle", "dominant-baseline": "central" }, p.name)) : "",
+      svg("title", {}, title));
+    if (interactive) pickable(g, p, isHere);
+    places.append(g);
+  });
+  root.replaceChildren(defs, back, trails, marks, chips, places);
+}
+
+function pickable(g, p, isHere) {
+  Object.assign(g.dataset, { id: p.id });
+  g.setAttribute("tabindex", "0");
+  g.setAttribute("role", "button");
+  g.setAttribute("aria-label", isHere ? `${p.name}, you are here` : `Go to ${p.name}`);
+  const phrase = isHere ? "look around" : `go to ${the(p.name)}`;
+  const pick = () => { $("prompt").value = phrase + " "; setView("story"); $("prompt").focus(); };
+  g.onclick = pick;
+  g.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(); } };
+  g.onmouseenter = g.onfocus = () => hint(capital(phrase));
+  g.onmouseleave = g.onblur = () => hint();
+}
+
 function drawMini() {
   const box = $("mini").getBoundingClientRect();
   if (!mapData || !box.width) return;
+  $("mini").classList.toggle("painted", !!mapData.art);
+  if (mapData.art) {
+    const shown = paintedPlaces(mapData), at = shown.places.find(p => p.id === shown.here) || shown.places[0];
+    const k = Math.min(mapData.art.width / box.width, mapData.art.height / box.height, 1.3);
+    const cx = Math.min(Math.max(at.x, box.width * k / 2), mapData.art.width - box.width * k / 2), cy = Math.min(Math.max(at.y, box.height * k / 2), mapData.art.height - box.height * k / 2);
+    $("mini").setAttribute("viewBox", `${cx - box.width * k / 2} ${cy - box.height * k / 2} ${box.width * k} ${box.height * k}`);
+    return drawPainted($("mini"), mapData, k, false);
+  }
   const here = mapData.places.find(p => p.id === mapData.here) || mapData.places[0];
   const near = new Set(mapData.routes.flatMap(r => r.source === here.id ? [r.target] : r.target === here.id ? [r.source] : []));
   const reach = Math.max(0, ...mapData.places.filter(p => near.has(p.id)).map(p => Math.max(Math.abs(p.x - here.x), Math.abs(p.y - here.y))));
@@ -1215,6 +1551,12 @@ function drawMini() {
 }
 
 function fitAtlas(width, height) {
+  if (mapData.art) {
+    const { width: w, height: h } = mapData.art, contain = Math.max(w / width, h / height);
+    const k = (w / contain) * (h / contain) >= 0.8 * width * height ? contain : Math.min(w / width, h / height);
+    const at = paintedPlaces(mapData).places.find(p => p.id === mapData.here);
+    return { cx: at ? at.x : w / 2, cy: at ? at.y : h / 2, k };
+  }
   const xs = mapData.places.map(p => p.x), ys = mapData.places.map(p => p.y);
   const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
   const fit = Math.max(w / Math.max(width - 170, 80), h / Math.max(height - 130, 80));
@@ -1228,9 +1570,19 @@ function drawAtlas(refit) {
   const root = $("map-svg"), box = root.getBoundingClientRect();
   if (!mapData || !box.width) return;
   if (refit || !atlasView || atlasView.game !== game) atlasView = { ...fitAtlas(box.width, box.height), game };
+  const art = mapData.art;
+  $("atlas").classList.toggle("painted", !!art);
+  root.classList.toggle("painted", !!art);
+  if (art) {
+    const most = Math.max(art.width / box.width, art.height / box.height) * 1.05, v = atlasView;
+    v.k = Math.min(Math.max(v.k, 0.45), most);
+    const half = (size, view) => Math.max(0, (size - view) / 2);
+    v.cx = Math.min(Math.max(v.cx, art.width / 2 - half(art.width, box.width * v.k)), art.width / 2 + half(art.width, box.width * v.k));
+    v.cy = Math.min(Math.max(v.cy, art.height / 2 - half(art.height, box.height * v.k)), art.height / 2 + half(art.height, box.height * v.k));
+  }
   const { cx, cy, k } = atlasView;
   root.setAttribute("viewBox", `${cx - box.width * k / 2} ${cy - box.height * k / 2} ${box.width * k} ${box.height * k}`);
-  drawPlaces(root, mapData, k, true);
+  (art ? drawPainted : drawPlaces)(root, mapData, k, true);
   const seen = mapData.places.filter(p => !p.visited).length;
   $("map-legend").replaceChildren(
     el("span", {}, el("i", { class: "key here" }), "you are here"),
@@ -1238,6 +1590,8 @@ function drawAtlas(refit) {
     seen ? el("span", {}, el("i", { class: "key unseen" }), `${seen} seen, not entered`) : "",
     mapData.routes.some(r => r.door && !r.locked) ? el("span", {}, el("i", { class: "key door" }), "door") : "",
     mapData.routes.some(r => r.locked) ? el("span", {}, el("i", { class: "key lock" }), "locked") : "",
+    art ? el("span", {}, el("i", { class: "key walk" }), "on foot") : "",
+    art && mapData.routes.some(r => r.way) ? el("span", {}, el("i", { class: "key way" }), "by flight or power") : "",
     el("span", {}, "Click a place to go there. Drag to move, wheel to zoom, double click to fit."));
 }
 
@@ -1360,7 +1714,7 @@ async function play(prompt) {
     lastChanged = result.changed;
     turnsPlayed++;
     played = true;
-    const done = turnNode(prompt, result.narration);
+    const done = turnNode(prompt, result.narration, null, result);
     done.classList.add("fresh");
     node.replaceWith(done);
   } catch (e) {
@@ -1403,6 +1757,13 @@ let people = [];
 let lastChanged = null;
 let turnsPlayed = 0;
 let graphs = {};
+let pendingTrace = null;
+function openTrace(npc, memory) {
+  target = "npc:" + npc;
+  pendingTrace = { target, memory };
+  if (graphs[target]) graphs[target].chosen = memory;
+  setView("graph");
+}
 let drawing = 0;
 
 function svg(tag, attrs = {}, ...children) {
@@ -1461,6 +1822,7 @@ async function drawGraph() {
   if (ticket !== drawing || view !== "graph") return;
   note(g.nodes.length ? "" : "This graph is empty.");
   const memo = graphs[want] ||= { pos: new Map(), seen: null, fresh: { nodes: new Set(), edges: new Set() }, turn: turnsPlayed, box: null, chosen: null };
+  if (pendingTrace?.target === want) memo.chosen = pendingTrace.memory;
   // What changed since the last look at this graph; kept until a later turn changes something or brings no change.
   // The clock moves every turn, so it does not count as a change.
   const sig = n => n.labels.join() + JSON.stringify({ ...n.props, minute: 0, meanwhile_at: 0, map_x: 0, map_y: 0 });
@@ -1717,7 +2079,8 @@ function traceBox(chain) {
 }
 
 function addTrace(info, n, out, mark) {
-  if (!target.startsWith("npc:") || !n.labels.includes("Memory") || !out.some(e => e.type === "TOLD_BY")) return;
+  const asked = pendingTrace?.target === target && pendingTrace.memory === n.id;
+  if (!target.startsWith("npc:") || !n.labels.includes("Memory") || !(asked || out.some(e => e.type === "TOLD_BY"))) return;
   const btn = el("button", { class: "trace-btn", type: "button" }, "Trace this rumour");
   const slot = el("div", {});
   btn.onclick = async () => {
@@ -1731,6 +2094,7 @@ function addTrace(info, n, out, mark) {
     }
   };
   info.querySelector(".labels-line").after(btn, slot);
+  if (asked) { pendingTrace = null; btn.click(); }
 }
 
 function showInfo(n, mine, byId, choose, mark) {

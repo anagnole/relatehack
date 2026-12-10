@@ -62,6 +62,9 @@ DIFFICULTY = {
     "hard": """
 - This game is played on hard. Be strict: a plan works only if it truly would, here and now, with what the player has and knows; a risky try often fails or costs something (a wound, a lost item, coins, being seen), and consequences last. Extras you play are wary and busy and look after themselves: they help only for a reason or a price, and doubt what they are told. Add a place the player heads for only when it would certainly exist in this setting.""",
 }
+READ_EVERY = 1440
+READING = """
+- The player has a power of reading (trace_power): laying a hand on someone here, they follow one thing that person believes back through the minds, teller by teller, to whoever first knew it. $ready When the player uses it on someone here with a mind of their own (extra false), add to the answer "read": {"who": "their id", "about": "what the player asks after, a few words", "ids": ["ids of the people, items or events it concerns"]}. outcome tells only that the player lays a hand on them and reaches into what they believe, and that they feel it: never what is seen, which the engine adds from their mind. Give an event too, with them in others_did: being read is notable. On someone not here, an extra, or while the power is spent, possible is false and outcome says why."""
 CONTEXT_ONLY = ("known", "extra", "carries", "depth", "ties")
 KNOWN = "MATCH (:Player)-[:KNOWS]->(c:Character) RETURN c.id AS id"
 ADVANCE_CLOCK = "MATCH (w:World) SET w.minute = w.minute + $minutes RETURN w.minute AS minute"
@@ -192,6 +195,9 @@ PHRASES = {
     "by_letter": "in a letter",
     "by_radio": "on the radio",
     "by_other": "from afar",
+    "in_mind": "In {name}'s mind",
+    "trail_ends": "The trail ends with {name}, who has nothing more on it.",
+    "trail_loops": "The trail comes back round to {name}.",
 }
 PHRASES_USER = """Translate into $language, for the story text of a narrative game:
 - phrases: keep each key, and keep every {placeholder} exactly as written.
@@ -322,7 +328,7 @@ def apply(game_id, edits, changed, trace, label):
 
 
 def resolve(game_id, prompt, before, changed, trace, level="normal"):
-    system = fill(RESOLVE_SYSTEM, setting=before["setting"], schema=store.schema_text(game_id), difficulty=DIFFICULTY.get(level, ""))
+    system = fill(RESOLVE_SYSTEM, setting=before["setting"], schema=store.schema_text(game_id), difficulty=DIFFICULTY.get(level, "") + reading_rule(before))
     user = fill(
         RESOLVE_USER, time=now(before["minute"]), history=history(game_id),
         surroundings=json.dumps(before, indent=1), prompt=prompt, nearby=json.dumps(nearby(game_id), indent=1),
@@ -344,6 +350,83 @@ def resolve(game_id, prompt, before, changed, trace, level="normal"):
         except llm.LLMError as e:
             trace.append({"step": "fix failed", "error": str(e)})
     return plan, [r["reason"] for r in refused], moves
+
+
+def ready_at(player):
+    last = player.get("traced_at")
+    return None if not isinstance(last, (int, float)) or isinstance(last, bool) else last + READ_EVERY
+
+
+def reading_rule(before):
+    player = before["player"]
+    if player.get("trace_power") is not True:
+        return ""
+    back = ready_at(player)
+    ready = (
+        "It is ready now; it works once a day."
+        if back is None or back <= before["minute"]
+        else f"It was used at {now(back - READ_EVERY)} and comes back at {now(back)}: until then it fails."
+    )
+    return fill(READING, ready=ready)
+
+
+def belief(game_id, who, about, ids):
+    from engine import npcs
+
+    words = {w for w in npcs.words_of(about) if len(w) > 3}
+    wanted = {x for x in ids if isinstance(x, str)} - {who}
+    best = None
+    for m in npcs.mind_of(game_id, who).execute(npcs.MEMORIES_ALL).data():
+        if npcs.OWN_ACT.match(str(m["text"])):
+            continue
+        shared = len(wanted & set(m["about"]))
+        overlap = len(words & {w for w in npcs.words_of(m["text"]) if len(w) > 3}) / max(1, len(words))
+        if not shared and not overlap:
+            continue
+        key = (shared + 2 * overlap + (0.5 if m["told_by"] else 0) + (m["importance"] or 5) / 20 - (1 if len(str(m["text"])) > 300 else 0), m["at"])
+        if best is None or key > best[0]:
+            best = (key, m)
+    return best[1] if best else None
+
+
+def reading(game_id, plan, here, minute, trace):
+    """The player's power of reading: who they read and the chain behind what that person believes about what was
+    asked, from engine/trace.py over the minds, never written by the model. Returns (vision, why not)."""
+    from engine import trace as rumour
+
+    read = plan.get("read")
+    if not plan.get("possible", True) or not isinstance(read, dict) or not read.get("who"):
+        return None, None
+    player, who = here["player"], read["who"]
+    if player.get("trace_power") is not True:
+        return None, "the player has no such power"
+    back = ready_at(player)
+    if back is not None and back > minute:
+        return None, f"the power is spent until {now(back)}"
+    person = next((c for c in here["people"] if c["id"] == who), None)
+    if person is None or not has_mind(game_id, who):
+        return None, "there is nobody here to read by that name"
+    about = str(read.get("about") or "").strip()
+    found = belief(game_id, who, about, read.get("ids") if isinstance(read.get("ids"), list) else [])
+    if found is None:
+        return {"npc": who, "name": person["name"], "about": about, "memory": None, "hops": []}, None
+    hops = rumour.trace(game_id, who, found["memory"])[::-1]
+    trace.append({"step": "read", "who": who, "about": about, "memory": found["memory"], "hops": len(hops)})
+    return {"npc": who, "name": person["name"], "about": about, "memory": found["memory"], "hops": hops}, None
+
+
+def vision_lines(vision, known, people, words=PHRASES):
+    from engine import npcs
+
+    lines = []
+    for hop in vision["hops"]:
+        clause = (people.get(hop["npc"]) or "stranger").split(",")[0].strip()
+        label = hop["name"] if hop["npc"] in known or hop["npc"] == "player" else words["stranger"] if words is not PHRASES else "the " + clause[:1].lower() + clause[1:]
+        if hop["text"]:
+            lines.append(f'{words["in_mind"].format(name=label)}: "{npcs.short(hop["text"])}"')
+        elif hop["match"] in ("none", "loop"):
+            lines.append(words["trail_ends" if hop["match"] == "none" else "trail_loops"].format(name=label))
+    return lines
 
 
 def minds(game_id):
@@ -527,7 +610,15 @@ def perceived(game_id, reactions, start, event, here, known, words=PHRASES, cont
     end = {r["id"]: r for r in world.execute(WHERE, {"ids": [r["id"] for r in reactions]}).data()}
     strangers = {r["id"]: r["name"] for r in world.execute(NAMES).data() if r["id"] not in known}
     unknown_words = name_words(strangers.values())
-    lines, named, unseen = [], [], []
+    lines, named, unseen, explained = [], [], [], []
+
+    def explain(label, does, says):
+        because = r.get("because") or []
+        explained.append({
+            "id": r["id"], "name": r["name"], "label": label, "says": " ".join(str(says or "").split()), "does": does or "",
+            "why": because, "why_line": why_line(label, because),
+        })
+
     for r in sorted(reactions, key=lambda r: r.get("role") != "contacted"):
         at, was = end.get(r["id"], {}), start.get(r["id"], {})
         if r.get("role") == "contacted":
@@ -535,6 +626,8 @@ def perceived(game_id, reactions, start, event, here, known, words=PHRASES, cont
             if r.get("says"):
                 lines.append({"line": speech(label, "", r["says"]), "name": r["name"]} if contact["delay"] else speech(label, "", r["says"]))
                 named += [x for x in r.get("named") or [] if isinstance(x, str)]
+                if not contact["delay"]:
+                    explain(label, "", r["says"])
             continue
         stayed = was.get("place") in ((event or {}).get("place"), here)
         if stayed or at.get("place") == here:
@@ -547,17 +640,25 @@ def perceived(game_id, reactions, start, event, here, known, words=PHRASES, cont
             if not stayed:
                 does = words["comes_over"].format(label=label, from_place=from_place(words, was.get("place_name")))
             lines.append(speech(label, does, r.get("says")))
+            explain(label, does, r.get("says") if " ".join(str(r.get("says") or "").split()) else "")
         elif r.get("says") and r.get("to") == "player":
             who = gender(at.get("looks"))
             where = from_place(words, at.get("place_name"))
             label = words["voice_known"].format(name=r["name"], from_place=where) if r["id"] in known else words[f"voice_{who}" if who else "voice"].format(from_place=where)
             lines.append(speech(label, "", r["says"]))
+            explain(label, "", r["says"])
         else:
             unseen.append(r["id"])
             continue
         if r.get("says"):
             named += [x for x in r.get("named") or [] if isinstance(x, str)]
-    return lines, named, unseen
+    return lines, named, unseen, explained
+
+
+def why_line(label, because):
+    from engine import npcs
+
+    return npcs.why_line(label, because)
 
 
 def compose(narration, lines, reactions, known, words=PHRASES):
@@ -674,10 +775,26 @@ def turn(game_id, prompt, trace, level="normal", language="English", length="nor
     minute = store.store(game_id).execute(ADVANCE_CLOCK, {"minutes": minutes}).data()[0]["minute"]
     here = surroundings(game_id)
     place, at = moment(plan, before, here["place"]["id"], minutes)
+    vision, spent = reading(game_id, plan, here, at, trace)
+    if spent:
+        trace.append({"step": "read refused", "why": spent})
+        plan = {**plan, "outcome": (plan.get("outcome") or "") + f" The power does not answer: {spent}.", "read": None}
+    if vision:
+        apply(game_id, [{"update": {"id": "player", "set": {"traced_at": at}}}], changed, trace, "read")
+        event = plan.get("event") if isinstance(plan.get("event"), dict) and plan["event"].get("name") else {
+            "name": f"A hand laid on {vision['name']}", "description": f"The player lays a hand on {vision['name']}, who goes still.", "place": place,
+        }
+        plan = {**plan, "event": {**event, "others_did": list(dict.fromkeys([*(event.get("others_did") or []), vision["npc"]]))}}
+        plan["outcome"] = (plan.get("outcome") or "") + (
+            " As the player's hand rests on them, a vision opens; what it shows is added after you from their minds: say only that it opens, never what it shows."
+            if vision["hops"] else " The player reaches in, but they hold nothing on that."
+        )
     contact = reaching(game_id, plan)
     if contact and contact["delay"] <= minute - at:
         contact["delay"] = 0
     event, noticed = record_event(game_id, plan, place, at, changed, trace, contact)
+    if event and vision:
+        event["read"] = {"who": vision["npc"], "about": vision["about"]}
     trace.append({"step": "noticed", "event": event, "noticed": noticed, "contact": contact})
     arrived = arrivals(game_id, minute)
     if arrived:
@@ -705,7 +822,10 @@ def turn(game_id, prompt, trace, level="normal", language="English", length="nor
             trace.append({"step": "narrate failed", "error": str(e)})
             told = {"narration": told_plan.get("outcome") or "", "frame": prompt}
     after = surroundings(game_id)
-    lines, named, unseen = perceived(game_id, reactions, start, event, after["place"]["id"], known, words, contact)
+    lines, named, unseen, explained = perceived(game_id, reactions, start, event, after["place"]["id"], known, words, contact)
+    if vision:
+        looks = {c["id"]: c.get("looks") for c in world.execute("MATCH (c:Character) RETURN c.id AS id, c.looks AS looks").data()}
+        lines = vision_lines(vision, known, looks, words) + lines
     for later in [x for x in lines if isinstance(x, dict)]:
         post(game_id, {"due": at + contact["delay"], "line": later["line"], "name": later["name"], "by": contact["by"]})
     lines = [r["line"] for r in arrived if r.get("line")] + [x for x in lines if isinstance(x, str)]
@@ -717,10 +837,15 @@ def turn(game_id, prompt, trace, level="normal", language="English", length="nor
     apply(game_id, [{"link": {"from": "player", "type": "KNOWS", "to": x}} for x in learned], changed, trace, "learned")
     picture = image_prompt(after, str(told.get("frame") or prompt).strip())
     with turns_file(game_id).open("a") as f:
-        line = {"prompt": prompt, "narration": narration, "image_prompt": picture, "minutes": minutes, "minute": minute, "time": now(minute)}
+        line = {"prompt": prompt, "narration": narration, "image_prompt": picture, "minutes": minutes, "minute": minute, "time": now(minute), "reactions": explained}
+        if vision:
+            line["vision"] = vision
         f.write(json.dumps(line) + "\n")
     present = {c["id"]: c for c in after["people"]}
-    return {"narration": narration, "image_prompt": picture, "minutes_passed": minutes, "changed": unique(changed)}, noticed, present
+    result = {"narration": narration, "image_prompt": picture, "minutes_passed": minutes, "changed": unique(changed), "reactions": explained}
+    if vision:
+        result["vision"] = vision
+    return result, noticed, present
 
 
 def narrate(prompt, plan, refused, here, minute, trace, language="English", length="normal", places=()):

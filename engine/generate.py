@@ -303,6 +303,36 @@ def with_powers(row, raw, w):
     return row
 
 
+def check_intro(data):
+    text = str(data.get("intro") or "").strip()
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    if len(paragraphs) == 1:
+        paragraphs = [p.strip() for p in text.splitlines() if p.strip()]
+    if not 3 <= len(paragraphs) <= 6:
+        raise Bad(f"{len(paragraphs)} paragraphs; write 3 to 5, separated by a blank line")
+    if len(text) < 300 or re.search(r"^\s*(#|[-*] |\d+\. )|\*\*", text, re.M):
+        raise Bad("plain paragraphs of prose, 3 to 5, with no headings, lists or markdown")
+    return "\n\n".join(paragraphs)
+
+
+def intro_job(told, world, day, time_of_day, w, player, timings):
+    p = player["player"]
+    names = {**{c["id"]: c["name"] for c in w["characters"].values()}, **{x["id"]: x["name"] for x in w["places"].values()}}
+    prompt = fill(
+        prompts.INTRO, setting=told, world=world, day=day, time=time_of_day,
+        player=f"{p['name']}. {p['description']} Role: {p['role']}. Here because: {p['reason']}" + (f" Powers: {p['powers']}." if p.get("powers") else ""),
+        place=f"{names[p['at']]}: {w['places'][p['at']]['description']}",
+        items=", ".join(f"{i['name']} ({i['description']})" for i in player["items"]) or "nothing",
+        knows="; ".join(f"{names[k['b']]} ({k['props'].get('as') or 'known'}): {w['characters'][k['b']]['description']}" for k in player["knows"]) or "nobody",
+        known=", ".join(names[x] for x in player["known_places"]),
+    )
+    try:
+        return ask("4b intro", prompt, check_intro, timings)
+    except Exception as e:
+        dropped(f"intro: {e}; the app builds its own from the player")
+        return None
+
+
 def check_people(w, npcs):
     def check(data):
         chars, groups, items = data["characters"], data.get("groups") or [], data.get("items") or []
@@ -486,8 +516,10 @@ def check_player(w):
         for r in relations:
             if r["a"] == "player" and r["type"] == "KNOWS" and r["b"] in w["characters"]:
                 knows.setdefault(r["b"], str(r["props"].get("as") or ""))
+        known = [x for x in dict.fromkeys([p["at"], *(str(x) for x in data.get("known_places") or [])]) if x in free]
         return {
             "player": player,
+            "known_places": known,
             "items": [node(i) for i in items],
             "relations": [r for r in relations if not (r["a"] == "player" and r["type"] == "KNOWS")],
             "knows": [{"a": "player", "b": who, "props": {"as": how} if how else {}} for who, how in knows.items()],
@@ -905,6 +937,9 @@ def new_game(setting=None, situation=None, size="small", npc_count=4, progress=N
         player = ask("4 player", prompt, check_player(w), timings)
         w["player"], w["knows"] = player["player"], {k["b"]: k["props"].get("as", "") for k in player["knows"]}
         write_player(db, player)
+        for place_id in player["known_places"]:
+            db.execute(store.VISIT, {"place": place_id, "minute": w["minute"]})
+        intro = background.submit(intro_job, told, world, day, time_of_day, w, player, timings)
         looks_for("player and their items", [("player", person_row(w["player"]), w["player"]["description"])] + [(i["id"], item_row(i), i["description"]) for i in player["items"]])
 
         def mind_of(npc):
@@ -929,6 +964,8 @@ def new_game(setting=None, situation=None, size="small", npc_count=4, progress=N
             found.update(job.result())
         timings.append({"stage": "6 looks, waited", "seconds": time.time() - start, "tries": None, "tokens": None, "errors": []})
         w["looks"] = found
+        if text := intro.result():
+            db.execute("MATCH (w:World) SET w.intro = $intro", {"intro": text})
         for npc, mind in minds.items():
             write_mind(store.store(game_id, f"npc:{npc}", create=True), w, npc, mind)
         write_tellings(game_id, w, minds)
@@ -953,10 +990,13 @@ def report(game_id, timings):
     def rows(cypher, **params):
         return db.execute(cypher, params).data()
 
-    world = rows("MATCH (w:World) RETURN w.name AS name, w.description AS description, w.minute AS minute, w.art_style AS art_style, w.laws AS laws")[0]
+    world = rows("MATCH (w:World) RETURN w.name AS name, w.description AS description, w.minute AS minute, w.art_style AS art_style, w.laws AS laws, w.intro AS intro")[0]
     print(f"\n{world['name']}, {clock(world['minute'])}: {world['description']}")
     print(f"art style: {world['art_style']}")
     print(f"laws: {world['laws'] or 'none, our physics'}")
+    print(f"intro:\n{world['intro'] or '(none)'}")
+    known = rows("MATCH (:Player)-[:VISITED]->(p:Place) RETURN p.id AS id ORDER BY id")
+    print(f"known places at start: {', '.join(r['id'] for r in known)}")
     print(f"saved in {store.SAVES / game_id}, model {llm.describe()}")
 
     places = rows("MATCH (p:Place) OPTIONAL MATCH (p)-[:IN]->(up:Place) RETURN p.id AS id, p.kind AS kind, p.name AS name, p.looks AS looks, up.id AS up ORDER BY id")

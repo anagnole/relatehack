@@ -67,7 +67,7 @@ STRONGEST = (
 )
 MEMORIES_ALL = """
 MATCH (m:Memory) OPTIONAL MATCH (m)-[:TOLD_BY]->(t)
-RETURN elementId(m) AS id, m.text AS text, m.at AS at, m.importance AS importance, m.confidence AS confidence, m.source AS source,
+RETURN elementId(m) AS id, coalesce(m.id, elementId(m)) AS memory, m.text AS text, m.at AS at, m.importance AS importance, m.confidence AS confidence, m.source AS source,
        t.id AS told_by, [(m)-[:ABOUT]->(x) | x.id] AS about
 ORDER BY m.at DESC LIMIT 400
 """
@@ -92,7 +92,8 @@ Your memory is a graph. To search it, reply with only {"recall": "one read-only 
 $schema
 
 When you have decided, reply with one JSON object only:
-{"says": "your words aloud, or empty", "to": "id of who you speak to, or null", "label": "how the player sees you", "does": "what you visibly do, short, or empty", "about": ["ids of the people, places, items or events you speak of"], "world": []}
+{"says": "your words aloud, or empty", "to": "id of who you speak to, or null", "label": "how the player sees you", "does": "what you visibly do, short, or empty", "about": ["ids of the people, places, items or events you speak of"], "because": [], "world": []}
+because: the numbers of the memories listed below (the [n] in front of each) that made you say or do this, the ones it really rests on, at most three; [] when you only react to what you see now.
 says: only the words you say aloud right now, as you would really talk in the moment; most of the time one to three sentences. No *actions*, (directions), sounds or pauses written out in says; those go in does. Call people only by the names you know them by.
 label: as the message below says.
 does: what you visibly do now, written the way the story tells it: one short sentence, present tense, third person, starting with your label (then he, she or they), the player is "you". People with known_to_player false are described by their looks, never named. Something new, not a gesture you already made lately.
@@ -643,6 +644,12 @@ def perceive(game_id, npc, senses, event, role, minute):
         if not event.get("addressed"):
             said = f"I overheard {called} say: {event['claim']}"
         hear(game_id, npc, "player", said, about, minute, 5 if event.get("addressed") else 3, overheard=not event.get("addressed"))
+    if (event.get("read") or {}).get("who") == npc:
+        felt = (
+            f"{player_called(game_id, npc)} laid a hand on me and I felt them reach into my mind and follow what I believe about "
+            f"{event['read'].get('about') or 'it'} back through whoever told me. I was read."
+        )
+        apply_mind(game_id, npc, [{"create": {"label": "Memory", "text": felt, "importance": 8, "source": "saw", "about": [event["id"], "player"]}}], minute)
     return about
 
 
@@ -738,9 +745,56 @@ def sure(m):
     return f" ({how + ', ' if how else ''}{round(c * 100)}% sure)"
 
 
-def memory_lines(memories):
-    lines = [f"- {clock(m['at'])}: {m['text']}" + sure(m) for m in memories]
+def memory_lines(memories, first=None):
+    lines = [(f"[{first + n}] " if first else "- ") + f"{clock(m['at'])}: {m['text']}" + sure(m) for n, m in enumerate(memories)]
     return "\n".join(lines) or "nothing"
+
+
+SURE = ((0.9, "certain"), (0.7, "fairly sure"), (0.5, "unsure"), (0.0, "doubtful"))
+HOW = {"saw": "saw it", "heard": "heard it", "own": "own reckoning"}
+
+
+def sure_word(confidence):
+    if confidence is None:
+        return None
+    return next(word for floor, word in SURE if confidence >= floor)
+
+
+def cited(game_id, shown, because, minute=None):
+    """The memories a reaction says it rests on, by their numbers in its prompt, as the app shows them: never text the
+    NPC wrote, only what its mind holds, with who told it, when and how sure it is."""
+    world, out = store.store(game_id), []
+    numbers = [int(x) if isinstance(x, int) and not isinstance(x, bool) else int(re.sub(r"\D", "", x) or 0) if isinstance(x, str) else 0 for x in listed(because)]
+    for n in dict.fromkeys(numbers):
+        if not 1 <= n <= len(shown) or len(out) == 3:
+            continue
+        m = shown[n - 1]
+        if minute is not None and m["at"] >= minute:
+            continue
+        teller = None
+        if m.get("told_by") == "player":
+            teller = "you"
+        elif m.get("told_by"):
+            found = rows(world, NAME, id=m["told_by"])
+            teller = found[0]["name"] if found else m["told_by"]
+        out.append({
+            "memory": m.get("memory"), "text": m["text"], "source": m.get("source"), "told_by": m.get("told_by"), "teller": teller,
+            "confidence": m.get("confidence"), "sure": sure_word(m.get("confidence")), "at": m["at"], "time": clock(m["at"]),
+        })
+    return out
+
+
+def short(text, limit=240):
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
+def why_line(label, because):
+    parts = []
+    for m in because:
+        how = f"{'overheard from' if m['source'] == 'overheard' else 'told by'} {m['teller']}" if m["teller"] else HOW.get(m["source"])
+        parts.append(f'"{short(m["text"])}" (' + ", ".join(x for x in (how, m["time"], m["sure"]) if x) + ")")
+    return f"{label} remembers " + "; and ".join(parts) if parts else ""
 
 
 def task_line(task):
@@ -817,7 +871,7 @@ def rank(mind, concerned, n, recent=4, cue=None, explain=False):
     about = pick(sorted(pool, key=score, reverse=True), n)
     left = [m for m in found if m not in about]
     latest = pick(sorted(left, key=lambda m: m["at"], reverse=True), recent)
-    keep = ("text", "at", "told_by", "source", "confidence")
+    keep = ("memory", "text", "at", "told_by", "source", "confidence")
 
     def row(m):
         out = {k: m[k] for k in keep}
@@ -946,6 +1000,13 @@ def event_line(event, role):
     return f"You took part in this, just now: {told}" if role == "did" else f"You saw this happen here, just now: {told}"
 
 
+def read_line(player, about):
+    return (
+        f"As it happened you felt {player}'s hand reach into your mind and follow what you believe about {about or 'it'} back "
+        "through whoever told you. You know you were read; what you make of it is up to you."
+    )
+
+
 def reached_line(contact):
     by = contact.get("by")
     told = f"{contact.get('from')} reaches you {BY.get(by, BY['other'])}: \"{contact.get('says') or ''}\""
@@ -976,6 +1037,8 @@ def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=
             happening = reached_line(event.get("contact") or {})
         else:
             happening = sought if role == "approach" else event_line(event, role) + (f"\n{sought}" if purpose else "")
+        if event and (event.get("read") or {}).get("who") == npc:
+            happening += f"\n{read_line(player, event['read'].get('about'))}"
         system = fill(
             REACT_SYSTEM, name=me["name"], id=npc, setting=c["setting"], personality=me.get("personality") or "",
             voice=me.get("voice") or "", schema=store.MIND_SCHEMA,
@@ -984,12 +1047,13 @@ def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=
             REACT_USER, time=now(minute), event=happening,
             senses=json.dumps({k: senses[k] for k in ("place", "within", "people", "items", "exits", "you")}, indent=1),
             routine=json.dumps(c["routine"]), tasks=json.dumps(c["tasks"]), people=json.dumps(c["people"]),
-            memories=memory_lines(c["about"]), recent=memory_lines(c["recent"]), known="; ".join(c["known"]),
+            memories=memory_lines(c["about"], 1), recent=memory_lines(c["recent"], len(c["about"]) + 1), known="; ".join(c["known"]),
             lately="; ".join(me.get("lately") or []) or "nothing yet", said="\n".join(me.get("said") or []) or "nothing yet", label_rule=label_rule,
         )
         system += glossary(language, user)
         answer = think(owner, game_id, npc, [{"role": "system", "content": system}, {"role": "user", "content": user}], trace)
         world = owner.call(store.apply_edits, game_id, listed(answer.get("world")), changed)
+        because = owner.call(cited, game_id, c["about"] + c["recent"], answer.get("because"), minute)
         owner.call(
             remember, game_id, npc, str(answer.get("does") or "").strip(), spoken(answer.get("says")),
             answer.get("to") if isinstance(answer.get("to"), str) else None, minute,
@@ -997,7 +1061,7 @@ def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=
     except llm.LLMError as e:
         trace.append({"step": f"{npc} failed", "error": str(e)})
         return None
-    trace.append({"step": f"{npc} world", **{k: world[k] for k in ("applied", "refused", "moves")}})
+    trace.append({"step": f"{npc} world", **{k: world[k] for k in ("applied", "refused", "moves")}, "because": answer.get("because")})
     says = spoken(answer.get("says"))
     label = str(answer.get("label") or "").strip()
     if c["player_knows_me"] or not label or says_name(label, me["name"]):
@@ -1008,7 +1072,7 @@ def react_one(owner, game_id, npc, role, event, minute, changed, trace, purpose=
         "to": answer.get("to") if isinstance(answer.get("to"), str) else None,
         "does": "" if world["refused"] else str(answer.get("does") or "").strip(), "about": ids(answer.get("about")),
         "named": [p["id"] for p in present if says_name(says, p["name"])],
-        "refused": [r["reason"] for r in world["refused"]], "happening": happening,
+        "refused": [r["reason"] for r in world["refused"]], "happening": happening, "because": because,
         "concerned": list(dict.fromkeys([p["id"] for p in c["people"]] + [p["id"] for p in senses["people"]])),
     }
 
@@ -1079,7 +1143,7 @@ def react(game_id, noticed, event, changed=None, trace=None, difficulty="normal"
     jobs = [{k: r[k] for k in ("id", "says", "does", "about", "refused", "happening", "concerned")} | {"minute": minute, "difficulty": difficulty} for r in reactions]
     save_pending(game_id, reflect=pending["reflect"] + jobs)
     log(game_id, {"kind": "reactions", "minute": minute, "time": now(minute), "event": event and event["id"], "difficulty": difficulty, "reactions": reactions})
-    return [{k: r[k] for k in ("id", "name", "label", "role", "says", "to", "does", "named", "refused")} for r in reactions]
+    return [{k: r[k] for k in ("id", "name", "label", "role", "says", "to", "does", "named", "refused", "because")} for r in reactions]
 
 
 def brief(game_id, npc):
