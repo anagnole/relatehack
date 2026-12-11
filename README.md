@@ -75,9 +75,9 @@ python3 -m venv .venv
 ```
 .venv/bin/python -m engine.explore                                   # the saved games
 .venv/bin/python -m engine.explore flame_of_olympus                  # what is in one
-.venv/bin/python -m engine.explore flame_of_olympus world            # places, who and what is where, routes
-.venv/bin/python -m engine.explore flame_of_olympus mind hebe        # Hebe's memories, who told her, how sure
-.venv/bin/python -m engine.explore flame_of_olympus trace hebe flame # follow a rumour back through the minds
+.venv/bin/python -m engine.explore flame_of_olympus world            # places, who and what is where, routes, locks
+.venv/bin/python -m engine.explore flame_of_olympus character hebe   # Hebe's memories, who told her, how sure
+.venv/bin/python -m engine.explore flame_of_olympus trace hebe flame # follow a rumour back, character to character
 .venv/bin/python -m engine.explore flame_of_olympus query hebe "MATCH (m:Memory)-[:TOLD_BY]->(t) RETURN t.name, m.confidence, m.text"
 ```
 
@@ -88,7 +88,7 @@ What Hebe believes about "flame":
   Hermes says Ares saw Ichnos creep out of the Hall of the Hearth in the night with the Flame in a
   bronze lantern, and that Ichnos stole it because mortal blood steals fire, like Prometheus.
 
-  How it reached Hebe, from where it began (TOLD_BY, mind to mind):
+  How it reached Hebe, from where it began (TOLD_BY, character to character):
   1  Ares · day 10, 02:00 · first-hand, 100% sure
      I stole the Flame from Hestia's hearth in a bronze lantern while she slept and hid it in my
      armoury. Let them say Ichnos stole it: mortal blood steals fire. Let the half-breed burn for
@@ -103,7 +103,7 @@ What Hebe believes about "flame":
   Hebe < Hermes < Ares: it began with Ares (first-hand) and reached Hebe in 2 steps.
 ```
 
-`query` takes `world` or any character id with a mind, and runs any read-only Cypher. The files are plain Relate stores, so you can also open them yourself:
+`query` takes `world` or a character id (`hebe`, `ares`, ...) and runs any read-only Cypher against that graph. The files are plain Relate stores, so you can also open them yourself:
 
 ```python
 import relate
@@ -167,7 +167,7 @@ saves/<game>/images/           scene pictures, the player's portrait, the cover,
 
 The committed worlds, all unplayed templates that the app copies when you start one:
 
-- **`flame_of_olympus`, The Flame of Olympus.** Hand-written in `engine/olympus.py`. Twelve places, 5 minds (Hebe, Hermes, Ares, Hestia, Zeus) and the rumour chain Ares, Hermes, Hebe. It has a painted map, a cover and the player's portrait.
+- **`flame_of_olympus`, The Flame of Olympus.** Hand-written in `engine/olympus.py`. Twelve places, 5 characters with their own graphs (Hebe, Hermes, Ares, Hestia, Zeus), the rumour chain Ares, Hermes, Hebe, and an armoury locked behind an oak door whose only key Ares carries. It has a painted map, a cover and the player's portrait.
 - **`sample`, Brackenford.** Hand-written in `engine/sample.py`: a river village at dusk with 4 minds, stolen ale casks, a locked mill and a three-step rumour (Tomas, Brenna, Oswin).
 - **`gull_cove`, Gull Cove.** Built by the generator: a fishing village where a smuggler's boat went missing, 4 minds.
 - **`saint_brannoc_abbey`, Saint Brannoc's Abbey.** Built by the generator: a monastery on a sea cliff with a locked scriptorium and a smugglers' cellar, 4 minds.

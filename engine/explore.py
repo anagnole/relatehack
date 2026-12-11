@@ -28,7 +28,8 @@ ORDER BY area, name
 """
 ROUTES = """
 MATCH (a:Place)-[r:LEADS_TO]->(b:Place)
-RETURN a.name AS a, b.name AS b, r.minutes AS minutes, r.door AS door, r.locked AS locked, r.way AS way
+OPTIONAL MATCH (k:Item {id: r.key})
+RETURN a.name AS a, b.name AS b, r.minutes AS minutes, r.door AS door, r.locked AS locked, r.way AS way, k.name AS key
 ORDER BY a, b
 """
 CARRIED = "MATCH (c:Character)-[:HAS]->(i:Item) RETURN c.name AS who, collect(i.name + CASE WHEN i.hidden THEN ' (hidden)' ELSE '' END) AS things ORDER BY who"
@@ -78,7 +79,7 @@ def games():
             store.store(game, read_only=True)
             info = rows(game, "world", GAMES_INFO)[0]
             minds = len(list((path.parent / "npcs").glob("*.rl")))
-            found.append(f"  {game:<32} {cut(info['name'], 34):<34} {minds} minds, {when(info['minute'])}")
+            found.append(f"  {game:<32} {cut(info['name'], 34):<34} {minds} characters, {when(info['minute'])}")
         except Exception as e:
             found.append(f"  {game:<32} (could not open: {cut(e, 40)})")
         finally:
@@ -96,11 +97,11 @@ def summary(game, minds):
     print(f"\n  You play {s['player']}" + (f", {cut(s['role'], 70)}" if s.get("role") else "") + f", at {s['here']}.")
     print(f"\n  World graph  saves/{game}/world.rl: {s['nodes']} nodes, {s['edges']} relationships")
     print(f"               {s['places']} places, {s['routes']} routes, {s['people']} people, {s['items']} items, {s['events']} events")
-    print(f"  Minds        saves/{game}/npcs/<id>.rl, one graph each:")
+    print(f"  Characters   saves/{game}/npcs/<id>.rl, one graph each:")
     for npc in minds:
         count = rows(game, f"npc:{npc}", "MATCH (m:Memory) RETURN count(m) AS n, COUNT { MATCH (m2:Memory)-[:TOLD_BY]->() } AS told")[0]
         print(f"    {npc:<12} {count['n']:>3} memories, {count['told']} told by someone else")
-    print(f"\n  More: world · mind <id> · trace <id> <topic> · query <world|id> \"<cypher>\"")
+    print(f"\n  More: world · character <id> · trace <id> <topic> · query <world|id> \"<cypher>\"")
 
 
 def world(game):
@@ -126,18 +127,23 @@ def world(game):
         minutes = f"{r['minutes']} min" if r["minutes"] is not None else "? min"
         print(f"    {cut(r['a'], 26) + ' – ' + cut(r['b'], 26):<{pair}}  {minutes:>7}")
         if r.get("door"):
-            print(wrap(("locked " if r.get("locked") else "") + "door: " + r["door"], 8, 160))
+            key = f" (key: {r['key']})" if r.get("locked") and r.get("key") else ""
+            print(wrap(("locked " if r.get("locked") else "") + "door: " + r["door"] + key, 8, 160))
         if r.get("way"):
             print(wrap("way: " + r["way"], 8, 160))
 
 
-def mind(game, npc, minds):
+def no_character(game, npc, minds):
+    sys.exit(f"no character {npc!r} with a graph of its own in {game}; characters: {', '.join(minds)}")
+
+
+def character(game, npc, minds):
     if npc not in minds:
-        sys.exit(f"no mind {npc!r} in {game}; minds: {', '.join(minds)}")
+        no_character(game, npc, minds)
     target = f"npc:{npc}"
     me = (rows(game, target, SELF) or [{"name": npc}])[0]
     memories = rows(game, target, MEMORIES)
-    print(f"{me['name']}'s mind (saves/{game}/npcs/{npc}.rl): what {me['name']} believes, which may differ from the world\n")
+    print(f"{me['name']} (saves/{game}/npcs/{npc}.rl): what {me['name']} believes, which may differ from the world\n")
     print(f"  Memories, oldest first ({len(memories)})")
     for m in memories[-12:]:
         print(f"  {when(m['at'])} · {source(m)}")
@@ -156,7 +162,7 @@ def mind(game, npc, minds):
 
 def rumour(game, npc, topic, minds):
     if npc not in minds:
-        sys.exit(f"no mind {npc!r} in {game}; minds: {', '.join(minds)}")
+        no_character(game, npc, minds)
     ids = [w.strip(".,?!").lower() for w in topic.split()]
     held = narrator.belief(game, npc, topic, [*ids, narrator.slug(topic)])
     if not held:
@@ -165,7 +171,7 @@ def rumour(game, npc, topic, minds):
     asked = chain[-1]
     print(f"What {asked['name']} believes about \"{topic}\":")
     print(wrap(held["text"], 2, 240))
-    print(f"\n  How it reached {asked['name']}, from where it began (TOLD_BY, mind to mind):")
+    print(f"\n  How it reached {asked['name']}, from where it began (TOLD_BY, character to character):")
     for n, h in enumerate(chain, 1):
         if h["text"] is None:
             ending = "is already on the chain: the rumour came back round" if h["match"] == "loop" else "has nothing earlier on it: the trail ends here"
@@ -187,7 +193,7 @@ def rumour(game, npc, topic, minds):
 def query(game, target, cypher, minds):
     where = "world" if target == "world" else f"npc:{target}"
     if where != "world" and target not in minds:
-        sys.exit(f"no mind {target!r} in {game}; use world or one of: {', '.join(minds)}")
+        sys.exit(f"no character {target!r} with a graph of its own in {game}; use world or one of: {', '.join(minds)}")
     result = store.query(game, where, cypher)
     if "error" in result:
         if result["error"].startswith("query is read only"):
@@ -212,24 +218,24 @@ def main():
     parser.add_argument("game", help="a folder under saves/, e.g. flame_of_olympus; run with no arguments to list them")
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("world", help="places, who and what is where, routes with minutes, doors and ways")
-    sub.add_parser("mind", help="one character's mind: memories with who told them and how sure, feelings, tasks").add_argument("npc")
-    t = sub.add_parser("trace", help="follow what a character believes about a topic back through the minds to where it began")
+    sub.add_parser("character", help="one character's graph: memories with who told them and how sure, feelings, tasks").add_argument("npc")
+    t = sub.add_parser("trace", help="follow what a character believes about a topic back through the characters to where it began")
     t.add_argument("npc")
     t.add_argument("topic", nargs="+")
-    q = sub.add_parser("query", help="run read-only Cypher against the world or one mind")
-    q.add_argument("target", help="world, or a character id that has a mind")
+    q = sub.add_parser("query", help="run read-only Cypher against the world or one character's graph")
+    q.add_argument("target", help="world, or a character id, e.g. hebe")
     q.add_argument("cypher")
     if len(sys.argv) == 1:
         return games()
-    args = parser.parse_args()
+    args = parser.parse_args(["character" if n == 2 and a == "mind" else a for n, a in enumerate(sys.argv[1:], 1)])
     if not (store.SAVES / args.game / "world.rl").exists():
         sys.exit(f"no saved game {args.game!r} in {store.SAVES}; run python -m engine.explore to list them")
     minds = store.open_game(args.game, read_only=True)
     try:
         if args.command == "world":
             world(args.game)
-        elif args.command == "mind":
-            mind(args.game, args.npc, minds)
+        elif args.command == "character":
+            character(args.game, args.npc, minds)
         elif args.command == "trace":
             rumour(args.game, args.npc, " ".join(args.topic), minds)
         elif args.command == "query":
