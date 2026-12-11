@@ -101,7 +101,7 @@
   .card-world .games { flex: 0 0 214px; height: 214px; overflow-y: auto; scrollbar-width: thin; }
   .card-world .games .none { color: var(--soft); font-size: 14px; }
   .card-world.plain .games { flex: 1 1 auto; height: auto; max-height: none; }
-  .card-world .game { flex: 0 0 46px; }
+  .card-world .game, .card-world .game-row { flex: 0 0 46px; }
   .card-world .game .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dots { position: absolute; top: 8px; right: 8px; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 4px; width: 44px; height: 36px; padding: 0; background: rgba(18, 12, 26, 0.8); border: 2px solid var(--border); cursor: pointer; }
   .dots i { width: 5px; height: 5px; background: var(--text); }
@@ -135,6 +135,10 @@
   .game .meta { flex: 1; min-width: 0; font-size: 14px; color: var(--soft); }
   .game .meta b { color: var(--text); font-weight: 400; }
   .game .go { padding: 6px 9px; background: var(--accent); color: var(--page); font: 600 14px/1 var(--font); }
+  .game-row { display: flex; gap: 4px; }
+  .game-row .game { flex: 1 1 auto; min-width: 0; }
+  .game-row .drop { flex: 0 0 36px; padding: 0; background: var(--page); border: 2px solid transparent; color: var(--soft); font: 600 22px/1 var(--font); cursor: pointer; }
+  .game-row .drop:hover, .game-row .drop:focus-visible { border-color: var(--alarm); color: var(--alarm); outline: none; }
   .games .more { align-self: flex-start; font-size: 14px; color: var(--soft); }
 
   .sheet { max-width: 46rem; margin: 28px auto 48px; padding: 0 20px; }
@@ -854,10 +858,16 @@ function drawArt() {
 function gamesList(games, title, named) {
   if (!games.length) return named ? null : el("div", { class: "games" }, el("h3", {}, title), el("p", { class: "none" }, "None yet. Start one above."));
   const sorted = [...games].sort((a, b) => (b.played_at || 0) - (a.played_at || 0));
-  const row = g => el("a", { class: "game", href: "#" + g.id, title: g.id },
-    el("span", { class: "thumb", style: g.scene ? `background-image: url("${image(g.id, g.scene)}")` : "" }),
-    el("span", { class: "meta" }, el("b", {}, named ? `${g.name}, ` : "", plural(g.turns, "turn")), ` · ${g.time}`, g.played_at ? ` · ${ago(g.played_at)}` : ""),
-    el("span", { class: "go" }, "Continue"));
+  const row = g => {
+    const link = el("a", { class: "game", href: "#" + g.id, title: g.id },
+      el("span", { class: "thumb", style: g.scene ? `background-image: url("${image(g.id, g.scene)}")` : "" }),
+      el("span", { class: "meta" }, el("b", {}, named ? `${g.name}, ` : "", plural(g.turns, "turn")), ` · ${g.time}`, g.played_at ? ` · ${ago(g.played_at)}` : ""),
+      el("span", { class: "go" }, "Continue"));
+    if (!g.deletable) return link;
+    const drop = el("button", { class: "drop", type: "button", title: "Delete this game", "aria-label": `Delete ${g.name}, ${plural(g.turns, "turn")}, ${g.time}` }, "×");
+    drop.onclick = () => confirmDelete(g, [], true);
+    return el("div", { class: "game-row" }, link, drop);
+  };
   const box = el("div", { class: "games" }, el("h3", {}, title), ...sorted.slice(0, 3).map(row));
   if (sorted.length > 3) {
     const more = el("button", { class: "link more", type: "button" }, `${sorted.length - 3} more`);
@@ -911,9 +921,12 @@ function closeMenus() {
 }
 document.addEventListener("click", event => { if (!event.target.closest(".card-menu, .dots")) closeMenus(); });
 
-function confirmDelete(world, games) {
+function confirmDelete(world, games, game) {
   const n = games.length, them = n ? ` and ${plural(n, "game")} in progress` : "";
-  const text = world.kept
+  const text = game
+    ? [el("p", {}, "Your game in ", el("b", {}, world.name), ` (${plural(world.turns, "turn")}, ${world.time}) will be deleted. The world and its other games stay.`),
+       el("p", {}, "It is moved to saves/.trash, so it can still be put back by hand.")]
+    : world.kept
     ? [el("p", {}, el("b", {}, world.name), them, ` will be taken off this list. ${world.name} came with the game, so its files stay where they are.`),
        el("p", {}, `To bring ${n ? "them" : "it"} back, remove `, el("b", {}, world.id), " from the hidden list in saves/worlds.json.")]
     : [el("p", {}, el("b", {}, world.name), them, " will be deleted."),
@@ -922,7 +935,7 @@ function confirmDelete(world, games) {
   const go = el("button", { class: "danger", type: "button" }, world.kept ? "Remove" : "Delete");
   const note = el("p", { class: "error", hidden: "" });
   const box = el("div", { class: "confirm", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "confirm-title" },
-    el("div", { class: "box" }, el("h2", { id: "confirm-title" }, `Delete ${world.name}?`), ...text, note, el("div", { class: "row" }, cancel, go)));
+    el("div", { class: "box" }, el("h2", { id: "confirm-title" }, game ? "Delete this game?" : `Delete ${world.name}?`), ...text, note, el("div", { class: "row" }, cancel, go)));
   const close = () => { box.remove(); document.removeEventListener("keydown", keys); };
   const keys = event => { if (event.key === "Escape") close(); };
   cancel.onclick = close;
