@@ -75,7 +75,7 @@ ROUTES = [
     ("cloud_stables", "agora", {"minutes": 4}),
     ("cloud_stables", "sun_paddock", {"minutes": 2}),
     ("agora", "hearth_hall", {"minutes": 2, "door": "great bronze doors"}),
-    ("agora", "armoury", {"minutes": 5, "door": "iron-studded oak door", "locked": True, "key": "armoury_key"}),
+    ("agora", "armoury", {"minutes": 5, "door": "iron-studded oak door; from outside it opens only with Ares's key, from inside anyone can open it by drawing back its bolt", "locked": True, "key": "armoury_key"}),
     ("armoury", "tower_top", {"minutes": 1, "door": "trapdoor at the top of a steep stone stair"}),
     ("agora", "hermes_ledge", {"minutes": 5}),
     ("agora", "stair_head", {"minutes": 4}),
@@ -201,7 +201,7 @@ MINDS = {
         "routines": [routine("sleeps in his lookout", "tower_top", "23:00", "05:00"), routine("drills with spear and sword", "armoury", "05:00", "12:00"),
                      routine("stalks the agora", "agora", "12:00", "19:00"), routine("drinks at the sunset feast", "hearth_hall", "19:00", "23:00")],
         "goals": [("Keep the Flame hidden in my armoury until the sun has set and the others are mortal.", "until sunset"),
-                  ("As soon as Hermes brings word of what the half-breed is up to, go to the cloud stables, seize him without letting his skin touch mine, and drag him in chains before Zeus.", "this morning"),
+                  ("As soon as Hermes brings word of what the half-breed is up to, go to the cloud stables and march him before Zeus at the point of your spear, never letting his skin touch yours.", "this morning"),
                   ("Make sure Zeus names Ichnos the thief at the sunset feast.", "at sunset"),
                   ("When the others are old and mortal, take the throne.", "tonight")],
         "memories": [
