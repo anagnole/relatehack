@@ -1,6 +1,6 @@
-# Everything is connected
+# Worlds: Everything is connected
 
-A story game where the world is one Relate graph and every character's mind is another, so you can open any character and see what they know, who told them, and how sure they are.
+**Worlds** is a story game where the world is one Relate graph and every character's mind is another, so you can open any character and see what they know, who told them, and how sure they are.
 
 Our entry to the [Relate by Neo4j Hackathon](https://relate.devpost.com/), by Leonidas and Christos.
 

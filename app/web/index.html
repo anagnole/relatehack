@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>relatehack</title>
+<title>Worlds: Everything is connected</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22%3E%3Crect x=%221%22 y=%221%22 width=%228%22 height=%228%22 fill=%22%23f2b84b%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -58,7 +58,8 @@
   @keyframes glow { to { opacity: 0.25; } }
   .title { width: min(100%, 34rem); text-align: center; }
   .title .kicker { margin: 0 0 10px; font: 600 15px/1.2 var(--font); color: var(--soft); letter-spacing: 0.08em; text-transform: uppercase; }
-  .title h1 { margin: 0 0 14px; font: 600 clamp(38px, 6vw, 64px)/1.05 var(--font); color: var(--accent); text-shadow: 4px 4px 0 var(--strip); }
+  .title h1 { margin: 0; font: 600 clamp(64px, 14vw, 112px)/0.95 var(--font); color: var(--accent); text-shadow: 5px 5px 0 var(--strip); }
+  .title .tagline { margin: 6px 0 18px; font: 600 clamp(22px, 3.6vw, 30px)/1.15 var(--font); color: var(--accent); letter-spacing: 0.04em; text-shadow: 3px 3px 0 var(--strip); }
   .title .pitch { margin: 0 auto 32px; max-width: 30rem; font-size: 18px; line-height: 1.5; }
   .choices { display: flex; flex-direction: column; gap: 12px; }
   .choice { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 20px 12px 46px; background: rgba(44, 32, 64, 0.94); border: 2px solid var(--border); box-shadow: 4px 4px 0 var(--strip); color: var(--text); text-decoration: none; text-align: left; }
@@ -576,7 +577,8 @@
   <svg class="web" id="web" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
   <div class="title">
     <p class="kicker">A Relate graph adventure</p>
-    <h1>Everything is connected</h1>
+    <h1>Worlds</h1>
+    <p class="tagline">Everything is connected</p>
     <p class="pitch">Each world is a graph of places, people and things, and every person in it keeps a graph of their own: what they saw, what they were told, and whom they trust.</p>
     <nav class="choices" aria-label="Menu">
       <a class="choice" href="#/new"><b>New world</b><small>Let the game invent one, or describe your own</small></a>
@@ -790,7 +792,7 @@ const image = (id, file) => `/api/games/${id}/images/${file}`;
 
 async function showHome() {
   screen("home");
-  document.title = "Everything is connected";
+  document.title = "Worlds: Everything is connected";
   drawWebs();
   loadPrefs().then(p => $("home-difficulty").textContent = p.difficulty ? summary(p) : "Difficulty, language, pictures");
   let games;
